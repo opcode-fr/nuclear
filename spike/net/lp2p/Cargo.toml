@@ -1,0 +1,18 @@
+[package]
+name = "lp2p"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[features]
+# "Strict" set from the brief: QUIC/TCP, Noise, Kademlia client, relay, DCUtR.
+# `full` = the set measured in design v0.10 § 6.1 (+ WebSocket, DNS, Gossipsub, ping).
+full = ["libp2p/gossipsub", "libp2p/websocket", "libp2p/dns", "libp2p/ping"]
+
+[dependencies]
+libp2p = { version = "=0.57.1", default-features = false, features = [
+    "tokio", "tcp", "quic", "noise", "yamux", "ed25519", "macros",
+    "kad", "relay", "dcutr", "identify",
+] }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "time"] }
+futures = { version = "0.3", default-features = false, features = ["std"] }

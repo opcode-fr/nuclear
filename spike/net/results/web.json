@@ -1,0 +1,28 @@
+{
+ "mini_web": {
+  "connected": {
+   "state": "connected d8a4db10c5c3f8517ccf36d0f778593372f7090e9376f6363d412bc58b170a14",
+   "wasm_mem": 1179648,
+   "js_heap": 2033656
+  },
+  "after_60s": {
+   "state": "connected d8a4db10c5c3f8517ccf36d0f778593372f7090e9376f6363d412bc58b170a14",
+   "wasm_mem": 1179648,
+   "js_heap": 1390151
+  },
+  "console": []
+ },
+ "lp2p_web": {
+  "connected": {
+   "state": "connected 12D3KooWGc9Zo6Z5wrjgEhYefY5VkjofDC8Z8fKPrjqxNoy3P8ah",
+   "wasm_mem": 2490368,
+   "js_heap": 2235113
+  },
+  "after_60s": {
+   "state": "connected 12D3KooWGc9Zo6Z5wrjgEhYefY5VkjofDC8Z8fKPrjqxNoy3P8ah",
+   "wasm_mem": 2490368,
+   "js_heap": 1577736
+  },
+  "console": []
+ }
+}

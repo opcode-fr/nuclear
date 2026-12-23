@@ -1,0 +1,18 @@
+[package]
+name = "pi-position"
+description = "Compute module of the demonstrator: hexadecimal digits of π at a distant position (BBP, integers only)."
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Outside the workspace: compiled separately, then passed through the forge (demo/build.py).
+[workspace]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

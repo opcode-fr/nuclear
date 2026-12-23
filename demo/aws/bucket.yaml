@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Nuclear, pi demonstrator - private bucket (site and code of the Lambda)
+# Logical id and rule id stay French: renaming the bucket would replace the one online.
+Parameters:
+  Name: { Type: String, Default: nuclear-pi }
+Resources:
+  Seau:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${Name}-${AWS::AccountId}"
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      LifecycleConfiguration:
+        Rules: [{ Id: vieux-code, Prefix: code/, Status: Enabled, ExpirationInDays: 30 }]
+Outputs:
+  Bucket: { Value: !Ref Seau }

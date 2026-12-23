@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Throwaway measurement box (x86 bare metal, RAPL), Nuclear spike. Self-terminating.
+Parameters:
+  Name:
+    Type: String
+    Default: nuclear-spike
+  Owner:
+    Type: String
+    Default: nuclear
+  Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+  InstanceType:
+    Type: String
+    Default: c5.metal
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref Name
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Ref Name
+      Roles:
+        - !Ref Role
+  Sg:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Ref Name
+      GroupDescription: no ingress, driven over SSM
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+  Box:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Ami
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref Profile
+      SecurityGroupIds:
+        - !GetAtt Sg.GroupId
+      InstanceInitiatedShutdownBehavior: terminate
+      MetadataOptions:
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 40
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Ref Name
+        - Key: owner
+          Value: !Ref Owner
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          shutdown -h +120
+          set -uxo pipefail
+          exec > /var/log/spike-bootstrap.log 2>&1
+          export HOME=/root DEBIAN_FRONTEND=noninteractive
+          apt-get update -q
+          apt-get install -y -q build-essential python3-pip python3-venv curl
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /root/rustup.sh
+          sh /root/rustup.sh -y --profile minimal --target wasm32-unknown-unknown
+          python3 -m venv /root/venv
+          /root/venv/bin/pip install -q playwright==1.64.0
+          /root/venv/bin/playwright install --with-deps chromium firefox
+          modprobe intel_rapl_common || true
+          modprobe intel_rapl_msr || true
+          ls /sys/class/powercap/
+          mkdir -p /var/lib/spike && touch /var/lib/spike/bootstrap-done

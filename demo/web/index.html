@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#10261f">
+<title>π set to music</title>
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<header>
+  <h1>π set to music</h1>
+  <canvas id="staff" role="img" aria-label="The digits of π, each at the height of its note"></canvas>
+  <div class="player">
+    <button id="play" aria-label="Play" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="icon-play" d="M7 4.5v15l12.5-7.5z"/><path class="icon-pause" d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>
+    </button>
+    <div>
+      <div class="styles" id="styles" role="group" aria-label="Style"></div>
+      <p id="style"></p>
+      <p class="place"><button id="elsewhere">Jump somewhere else in π</button> <span id="place"></span></p>
+    </div>
+    <p class="help" id="sound" role="status"></p>
+  </div>
+  <audio id="audio" preload="auto"></audio>
+</header>
+
+<main>
+  <div class="text">
+    <h2>Meanwhile, we are looking further</h2>
+    <p>Our browsers are working together to compute digits of π <b id="far"></b> after the point. Each one takes a block, and the others check it.</p>
+    <label>Power you lend <select id="channels"></select></label>
+    <button id="join" disabled>Join the calculation</button>
+    <button id="share" hidden>Share the invitation</button>
+    <p id="status" role="status">Nothing runs on your device until you click.</p>
+    <p id="share-status" role="status"></p>
+    <p id="ip" hidden>The browsers talk to each other directly: those of the other participants can see your IP address.</p>
+  </div>
+  <div class="progress">
+    <p class="big"><span id="percent"></span> <small id="remaining"></small></p>
+    <canvas id="grid" role="img" aria-label="Progress, block by block"></canvas>
+    <p class="legend"><span class="c1">computed</span><span class="c2">checked by someone else</span><span class="cm">done by you</span></p>
+    <p id="network"></p>
+    <div id="done" hidden>
+      <p>Found! Here are the digits, in hexadecimal, identical to the published value:</p>
+      <p class="result" id="result"></p>
+    </div>
+  </div>
+</main>
+<script type="module" src="page.js"></script>
+</body>
+</html>

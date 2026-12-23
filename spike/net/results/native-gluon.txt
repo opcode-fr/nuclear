@@ -1,0 +1,2 @@
+# spike-runner (wasmtime 51.0.2), release profile + opt-level=z, fat LTO, 1 CGU, stripped: 3871720 bytes
+# crates: runner 78, runner+mini 113, runner+lp2p 259

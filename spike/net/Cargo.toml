@@ -1,0 +1,18 @@
+# spike/net: spike 2 "weight", throwaway, outside the product code.
+# Workspace separate from spike/: its lockfile does not mix wasmtime and libp2p.
+[workspace]
+members = ["lp2p", "lp2p-web", "mini", "mini-web"]
+resolver = "2"
+
+# Default profile: that of a `cargo build --release` with no tuning.
+[profile.release]
+opt-level = 3
+panic = "abort"
+
+# "Small" profile: what we would ship if size matters.
+[profile.small]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true

@@ -1,0 +1,12 @@
+1. bootstrap 1 (7 s): END nucleons=3500 fresh=3500 copies=3436 measurements=0 arbitrations=0 source=3301 decoherences=0 banned=0 overhead_ppm=981714
+1. bootstrap 2 (6 s): END nucleons=3500 fresh=3500 copies=189 measurements=67 arbitrations=0 source=0 decoherences=0 banned=0 overhead_ppm=73142
+round 1: without cheater (6 s) overhead +2.09%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3758 copies=0 measurements=70 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=94285
+round 2: without cheater (6 s) overhead +2.43%; with a trusted cheater s = 0.071 (6 s): 49 wrong, banned 0, END nucleons=3500 fresh=3500 copies=0 measurements=73 arbitrations=0 source=0 decoherences=0 banned=0 overhead_ppm=20857
+round 3: without cheater (6 s) overhead +1.60%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3511 copies=0 measurements=65 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=22285
+round 4: without cheater (6 s) overhead +2.00%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3810 copies=0 measurements=80 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=112000
+round 5: without cheater (6 s) overhead +1.83%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3761 copies=0 measurements=67 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=94285
+round 6: without cheater (6 s) overhead +1.86%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3728 copies=0 measurements=71 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=86000
+round 7: without cheater (6 s) overhead +2.34%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3742 copies=0 measurements=79 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=92285
+round 8: without cheater (6 s) overhead +1.69%; with a trusted cheater s = 0.071 (6 s): 0 wrong, banned 1, END nucleons=3500 fresh=3584 copies=0 measurements=69 arbitrations=2 source=0 decoherences=1 banned=1 overhead_ppm=44285
+
+TOTAL 5 gluons, 3500 nucleons, 8 rounds: overhead without cheater +1.96% (p = 2%); wrong per cheater 6.1 (bound 18.4, m = 700), cheaters banned 7/8

@@ -1,0 +1,31 @@
+<!doctype html><meta charset="utf-8"><title>nuclear spike</title>
+<body><h1 id="h">nuclear spike</h1>
+<a id="tab" href="index.html" target="_blank">new tab</a>
+<script>
+// API driven by Playwright
+window.runOnce = (url, a, b, fuel) => new Promise((res) => {
+  const w = new Worker('worker.js');
+  w.onmessage = (e) => { res(e.data); w.terminate(); };
+  w.onerror = (e) => { res({outcome: 8, fuel_left: '0', hex: '', wall: -1, err: e.message}); w.terminate(); };
+  w.postMessage({ kind: 'once', url, a, b, fuel: String(fuel) });
+});
+window.samples = []; window.ticks = [];
+window.startLoop = (url, a, b, count) => {
+  const w = new Worker('worker.js');
+  window.loopWorker = w;
+  w.onmessage = (e) => { window.samples.push(e.data); };
+  w.postMessage({ kind: 'loop', url, a, b, count });
+  // timer of the page, for contrast with the worker
+  setInterval(() => window.ticks.push(Date.now()), 1000);
+};
+// energy: K workers, each `count` identical nucleons; resolves when all have finished
+window.runMany = (url, a, b, count, k) => new Promise((res) => {
+  let left = k; const t = performance.now();
+  for (let i = 0; i < k; i++) {
+    const w = new Worker('worker.js');
+    w.onmessage = (e) => { if (e.data.done) { w.terminate(); if (--left === 0) res((performance.now() - t) / 1000); } };
+    w.postMessage({ kind: 'loop', url, a, b, count });
+  }
+});
+window.vis = []; document.addEventListener('visibilitychange', () => window.vis.push([Date.now(), document.visibilityState]));
+</script>

@@ -1,0 +1,11 @@
+[package]
+name = "nuclear-exec"
+description = "Execution of Nuclear modules on c channels (wasmtime, one thread per channel)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nuclear-core.workspace = true
+wasmtime.workspace = true

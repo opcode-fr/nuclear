@@ -1,0 +1,10 @@
+[package]
+name = "spike-runner"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+spike-module = { path = "../module" }
+blake3 = "=1.8.9"
+wasmtime = { version = "=51.0.2", default-features = false, features = ["cranelift", "runtime", "std"] }

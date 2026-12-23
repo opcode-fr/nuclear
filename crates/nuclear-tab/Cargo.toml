@@ -1,0 +1,19 @@
+[package]
+name = "nuclear-tab"
+description = "Full browser node of Nuclear: computes, coordinates and takes over from other tabs, without I/O, in wasm32."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the browser's .wasm; rlib: the native tests.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nuclear-core.workspace = true
+nuclear-net.workspace = true
+borsh.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true

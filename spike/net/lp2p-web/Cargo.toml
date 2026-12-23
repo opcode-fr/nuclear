@@ -1,0 +1,18 @@
+[package]
+name = "lp2p-web"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# Browser gluon, strict set: WebRTC + WebSocket (websys), Noise, Kademlia client, relay (client).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+libp2p = { version = "=0.57.1", default-features = false, features = [
+    "ed25519", "macros", "noise", "yamux", "kad", "relay", "identify",
+    "webrtc-websys", "websocket-websys",
+] }
+futures = { version = "0.3", default-features = false, features = ["std"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"

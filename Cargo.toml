@@ -1,0 +1,42 @@
+[workspace]
+members = [
+    "crates/nuclear-core", "crates/nuclear-exec", "crates/nuclear-net", "crates/nuclear-node", "crates/nuclear-web",
+    "crates/nuclear-tab",
+]
+exclude = ["spike", "demo"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Versions: those of the lockfile (Cargo.lock committed, CI runs with --locked).
+[workspace.dependencies]
+nuclear-core = { path = "crates/nuclear-core" }
+nuclear-exec = { path = "crates/nuclear-exec" }
+nuclear-net = { path = "crates/nuclear-net" }
+blake3 = { version = "1.8.9", default-features = false, features = ["std"] }
+borsh = { version = "1.9.0", default-features = false, features = ["std", "derive"] }
+wasmtime = { version = "52.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
+snow = { version = "0.10.3", default-features = false, features = [
+    "std", "default-resolver", "use-chacha20poly1305", "use-sha2", "use-curve25519", "use-getrandom",
+] }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
+getrandom = "0.4.4"
+tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+socket2 = { version = "0.6.7", features = ["all"] }
+# Browser gluon: the version must be that of wasm-bindgen-cli (ci/web.py checks it).
+wasm-bindgen = { version = "=0.2.130", default-features = false, features = ["std"] }
+
+[profile.release]
+panic = "abort"
+
+# Profile of the shipped binary, the one measured by the "binary" budget of design § 1.1.
+[profile.small]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = true

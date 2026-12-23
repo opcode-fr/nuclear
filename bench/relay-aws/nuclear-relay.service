@@ -1,0 +1,15 @@
+[Unit]
+Description=Nuclear relay
+After=network.target
+[Service]
+User=nuclear
+StateDirectory=nuclear
+ExecStartPre=/bin/sh -c 'test -f /var/lib/nuclear/key || head -c 32 /dev/urandom > /var/lib/nuclear/key'
+ExecStart=/usr/local/bin/nuclear relay --listen 0.0.0.0:7341 --key /var/lib/nuclear/key
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+[Install]
+WantedBy=multi-user.target

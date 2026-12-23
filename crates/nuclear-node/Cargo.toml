@@ -1,0 +1,43 @@
+[package]
+name = "nuclear-node"
+description = "Native Nuclear daemon: gluon, source or relay."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nuclear"
+path = "src/main.rs"
+
+[[test]]
+name = "relay"
+required-features = ["relay"]
+
+[[test]]
+name = "verification"
+required-features = ["cheater"]
+
+[[test]]
+name = "audits"
+required-features = ["cheater"]
+
+[dependencies]
+nuclear-core.workspace = true
+nuclear-exec.workspace = true
+nuclear-net.workspace = true
+getrandom.workspace = true
+wasmtime.workspace = true
+
+[features]
+# Relay role (design § 6.4): absent from the ordinary gluon binary.
+relay = []
+# Cheating gluons (`--cheat`) for the verification tests: never in the shipped
+# binary.
+cheater = []
+
+[dev-dependencies]
+# The browser gluon protocol, played natively through a real relay
+# (tests/relay.rs).
+nuclear-web = { path = "../nuclear-web" }
+tungstenite.workspace = true

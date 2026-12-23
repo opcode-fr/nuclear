@@ -1,0 +1,134 @@
+# Bench of the relay (design § 6.4): a small disposable ARM instance, the relay
+# behind Caddy (TLS for wss://), in a sandbox account. Driven through SSM only.
+# Deployed and destroyed by hand, see README.md; shuts down and destroys itself
+# after 4 h whatever happens.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Nuclear relay - disposable bench
+
+Parameters:
+  Name:
+    Type: String
+    Default: nuclear-relay
+  Owner:
+    Type: String
+    Default: nuclear
+  Ami:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id
+  Type:
+    Type: String
+    Default: t4g.micro
+
+Resources:
+  # Deposit of the binary (read by the instance through a presigned URL); emptied before destruction.
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "${Name}-${AWS::AccountId}"
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Status: Enabled
+            ExpirationInDays: 1
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref Name
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+
+  Profile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Ref Name
+      Roles:
+        - !Ref Role
+
+  # Open to the world during the bench: 443 (wss:// through Caddy), 80 (Caddy's ACME
+  # challenge), 7341 (direct ws:// of the native gluons). Noise authenticates and encrypts.
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Ref Name
+      GroupDescription: !Sub "${Name} - Nuclear relay (bench)"
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+        - IpProtocol: tcp
+          FromPort: 7341
+          ToPort: 7341
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+        - Key: Name
+          Value: !Ref Name
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref Ami
+      InstanceType: !Ref Type
+      IamInstanceProfile: !Ref Profile
+      SecurityGroupIds:
+        - !GetAtt Group.GroupId
+      InstanceInitiatedShutdownBehavior: terminate
+      MetadataOptions:
+        HttpTokens: required
+        HttpEndpoint: enabled
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeSize: 8
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: owner
+          Value: !Ref Owner
+        - Key: Name
+          Value: !Ref Name
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -uxo pipefail
+          exec > /var/log/bench.log 2>&1
+          shutdown -h +240
+          apt-get update -q
+          apt-get install -y -q caddy
+          useradd --system --no-create-home nuclear
+          mkdir -p /var/lib/bench
+          touch /var/lib/bench/bootstrap-done
+
+Outputs:
+  Bucket:
+    Value: !Ref Bucket
+  Instance:
+    Value: !Ref Instance
+  Ip:
+    Value: !GetAtt Instance.PublicIp
+

@@ -1,0 +1,19 @@
+# native, linux aarch64, 1 threads, median of 5
+CPU | matmul-u32-512 | 0a367b28407a1ab8 | 9.7 ms
+CPU | matmul-u32-1024 | 9f6a68d5ec3ee7a7 | 81.1 ms
+CPU | matmul-u32-2048 | 9403156378e4a9cb | 600.4 ms
+CPU | matmul-f32-512 | 330cf762904319e8 | 8.5 ms
+CPU | matmul-f32-1024 | b01a253c9cd7edc6 | 73.8 ms
+CPU | matmul-f32-2048 | 783e701d8e12bc3a | 634.3 ms
+CPU | mix-u32 | 5b008e909de154a5 | 3919.7 ms
+
+## llvmpipe (LLVM 19.1.7, 128 bits) | Vulkan | Cpu | llvmpipe Mesa 25.0.7-2+deb13u1 (LLVM 19.1.7)
+GPU | matmul-u32-512 | 0a367b28407a1ab8 | 92.9 ms | x0.1 vs CPU | identical
+GPU | matmul-u32-1024 | 9f6a68d5ec3ee7a7 | 1214.0 ms | x0.1 vs CPU | identical
+GPU | matmul-u32-2048 | 9403156378e4a9cb | 21280.2 ms | x0.0 vs CPU | identical
+GPU | matmul-f32-512 | 330cf762904319e8 | 97.2 ms | x0.1 vs CPU | 0/262144 differ, max 0 ulp, max abs 0.00e0
+GPU | matmul-f32-1024 | b01a253c9cd7edc6 | 703.5 ms | x0.1 vs CPU | 0/1048576 differ, max 0 ulp, max abs 0.00e0
+GPU | matmul-f32-2048 | 783e701d8e12bc3a | 14112.6 ms | x0.0 vs CPU | 0/4194304 differ, max 0 ulp, max abs 0.00e0
+GPU | mix-u32 | 5b008e909de154a5 | 3885.4 ms | x1.0 vs CPU | identical
+
+integers identical on every GPU of this machine

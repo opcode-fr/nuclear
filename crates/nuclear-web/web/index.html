@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>Nuclear: browser gluon</title>
+</head>
+<body>
+<h1>Nuclear: browser gluon</h1>
+<p>This tab computes for the source of the link below, only after your consent.</p>
+<p><label>Link <input id="link" size="60" placeholder="nuclear:…"></label></p>
+<p><label>Channels <input id="channels" type="number" min="1" max="256"></label>
+<button id="compute">Compute</button></p>
+<pre id="status">waiting</pre>
+<script type="module" src="page.js"></script>
+</body>
+</html>

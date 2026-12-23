@@ -1,0 +1,2 @@
+p,seed,rounds,overhead,fresh,recompute,copy,measure,audit,truth,dispute,wasted,wrong_final,cheaters,cheaters_banned,honest_banned,coords,coords_colluding,demoted,depth,widened,unresolved,cheat_work
+0.02,1,29,1.02013,10000000,1360,0,199921,0,0,13,23,947,1000,13,0,1010,0,0,2,0,0,99728

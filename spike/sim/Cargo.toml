@@ -1,0 +1,15 @@
+[package]
+name = "spike-sim"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Throwaway (spike/), outside the product code. Separate workspace: no dependencies.
+[workspace]
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+debug = false

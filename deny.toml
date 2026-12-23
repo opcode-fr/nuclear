@@ -1,0 +1,49 @@
+# cargo deny: dependency policy (design § 1, principle 8; § 8, supply chain).
+[graph]
+all-features = false
+
+[advisories]
+# Vulnerabilities: always blocking. Unmaintained or yanked crates: blocking too.
+unmaintained = "all"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Permissive licenses only (no copyleft in a distributed binary).
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+    "CC0-1.0",
+    "Unlicense",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+ignore = true
+
+[bans]
+# Duplicate versions: reported (wasmtime pulls in a few), the crate budget bounds the total.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+# Ruled out by the design: libp2p (v0.12), parity-wasm (archived, spike 1), a 2nd TLS stack in C.
+deny = [
+    { name = "libp2p" },
+    { name = "parity-wasm" },
+    { name = "wasm-instrument" },
+    { name = "aws-lc-sys" },
+    { name = "openssl-sys" },
+    { name = "tokio" },
+]
+
+[sources]
+# crates.io only: no git, no third-party registry.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

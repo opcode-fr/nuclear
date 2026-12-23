@@ -1,0 +1,151 @@
+AWSTemplateFormatVersion: "2010-09-09"
+# Some logical ids are French (Journal, Annuaire, Etape, Appel, Acces, EnTetes, Lecture): renaming one
+# makes CloudFormation replace the resource, so they stay as long as the stack online lives.
+Description: Nuclear, pi demonstrator - serverless directory and page (design 4.8). Nothing runs when idle.
+Parameters:
+  Name: { Type: String, Default: nuclear-pi }
+  Owner: { Type: String, Default: nuclear }
+  Bucket: { Type: String }
+  Code: { Type: String }
+  Source: { Type: String, AllowedPattern: "[0-9a-f]{64}" }
+  Reactions: { Type: String }
+  Csp: { Type: String }
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref Name
+      BillingMode: PAY_PER_REQUEST
+      OnDemandThroughput: { MaxReadRequestUnits: 1000, MaxWriteRequestUnits: 200 }
+      AttributeDefinitions: [{ AttributeName: pk, AttributeType: S }, { AttributeName: sk, AttributeType: S }]
+      KeySchema: [{ AttributeName: pk, KeyType: HASH }, { AttributeName: sk, KeyType: RANGE }]
+      TimeToLiveSpecification: { AttributeName: ttl, Enabled: true }
+  Journal:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${Name}", RetentionInDays: 7 }
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Name}-lambda"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: "sts:AssumeRole"
+      Policies:
+        - PolicyName: annuaire
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:Query"]
+                Resource: !GetAtt Table.Arn
+              - Effect: Allow
+                Action: ["logs:CreateLogStream", "logs:PutLogEvents"]
+                Resource: !GetAtt Journal.Arn
+  Annuaire:
+    Type: AWS::Lambda::Function
+    DependsOn: Journal
+    Properties:
+      FunctionName: !Ref Name
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 10
+      Role: !GetAtt Role.Arn
+      Code: { S3Bucket: !Ref Bucket, S3Key: !Ref Code }
+      Environment: { Variables: { TABLE: !Ref Table, SOURCE: !Ref Source, REACTIONS: !Ref Reactions } }
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties: { Name: !Ref Name, ProtocolType: HTTP }
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Api
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Annuaire.Arn
+      PayloadFormatVersion: "2.0"
+  Route:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: { ApiId: !Ref Api, RouteKey: "POST /api", Target: !Sub "integrations/${Integration}" }
+  Etape:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Api
+      StageName: $default
+      AutoDeploy: true
+      DefaultRouteSettings: { ThrottlingRateLimit: 30, ThrottlingBurstLimit: 60 }
+  Appel:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: "lambda:InvokeFunction"
+      FunctionName: !Ref Annuaire
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/POST/api"
+  Acces:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: { Name: !Ref Name, OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4 }
+  EnTetes:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Ref Name
+        SecurityHeadersConfig:
+          ContentSecurityPolicy: { ContentSecurityPolicy: !Ref Csp, Override: true }
+          ContentTypeOptions: { Override: true }
+          ReferrerPolicy: { ReferrerPolicy: no-referrer, Override: true }
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, Override: true }
+        CustomHeadersConfig:
+          Items: [{ Header: x-robots-tag, Value: noindex, Override: true }]
+  Page:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: !Ref Name
+        Enabled: true
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        DefaultRootObject: index.html
+        Origins:
+          - Id: site
+            DomainName: !Sub "${Bucket}.s3.${AWS::Region}.amazonaws.com"
+            OriginPath: /site
+            OriginAccessControlId: !Ref Acces
+            S3OriginConfig: { OriginAccessIdentity: "" }
+          - Id: api
+            DomainName: !Sub "${Api}.execute-api.${AWS::Region}.amazonaws.com"
+            CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+          ResponseHeadersPolicyId: !Ref EnTetes
+        CacheBehaviors:
+          - PathPattern: /api
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+      Tags: [{ Key: owner, Value: !Ref Owner }]
+  Lecture:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: "s3:GetObject"
+            Resource: !Sub "arn:aws:s3:::${Bucket}/site/*"
+            Condition:
+              StringEquals:
+                "AWS:SourceArn": !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Page}"
+Outputs:
+  Url: { Value: !Sub "https://${Page.DomainName}" }
+  Distribution: { Value: !Ref Page }

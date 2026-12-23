@@ -1,0 +1,9 @@
+[package]
+name = "spike-wi"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+# Trial of the lead from the doc: wasm-instrument (Parity), fuel injection.
+[dependencies]
+wasm-instrument = "=0.4.0"

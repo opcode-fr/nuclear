@@ -1,0 +1,23 @@
+[package]
+name = "nuclear-web"
+description = "Browser gluon of Nuclear: I/O-free protocol in wasm32, network and channels in Web Workers (web/)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+# cdylib: the browser's .wasm; rlib: the native tests of the protocol.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nuclear-core.workspace = true
+borsh.workspace = true
+nuclear-net.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+nuclear-exec.workspace = true
+tungstenite.workspace = true

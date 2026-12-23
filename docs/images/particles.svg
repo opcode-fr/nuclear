@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 372" width="960" height="372" role="img" aria-labelledby="t d">
+<title id="t">The four particles</title>
+<desc id="d">Nucleon: a task. Gluon: a worker. Pion: a signed result. Photon: a signed announcement.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;font-size:19px;fill:#f3ecdc}
+.h{font-size:25px;font-weight:700}
+.m{fill:#aab5b9}
+.c{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:19px}
+.mid{text-anchor:middle}
+.end{text-anchor:end}
+path,line{fill:none;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<rect width="960" height="372" rx="14" fill="#0f1519"/>
+<path d="M947 313h0M877 311h0M603 51h0M258 244h0M658 13h0M747 48h0M625 109h0M947 322h0M220 275h0M906 34h0M96 347h0M828 218h0M492 144h0M378 251h0M824 302h0M476 281h0M351 322h0M651 262h0M40 228h0M531 299h0M276 138h0M647 20h0M194 122h0M222 325h0M520 93h0M283 221h0M303 42h0M941 185h0M292 280h0M689 129h0M133 88h0M73 313h0M738 255h0M522 155h0M502 163h0M933 195h0M620 187h0M93 36h0M319 14h0" stroke="#f3ecdc" stroke-opacity=".22" stroke-width="2"/>
+<path d="M17 24h14M24 17v14M17 348h14M24 341v14M929 24h14M936 17v14M929 348h14M936 341v14" stroke="#aab5b9" stroke-opacity=".55" stroke-width="1.5"/>
+<text x="130" y="232" class="h mid" style="fill:#f6a63c">Nucleon</text>
+<text x="130" y="262" class="mid">a task</text>
+<text x="130" y="304" class="mid m">One slice of a pure</text>
+<text x="130" y="329" class="mid m">computation</text>
+<text x="363.5" y="232" class="h mid" style="fill:#45c4b0">Gluon</text>
+<text x="363.5" y="262" class="mid">a worker</text>
+<text x="363.5" y="304" class="mid m">A program or a browser</text>
+<text x="363.5" y="329" class="mid m">tab that computes</text>
+<text x="597" y="232" class="h mid" style="fill:#f283a5">Pion</text>
+<text x="597" y="262" class="mid">a signed result</text>
+<text x="597" y="304" class="mid m">Carries one answer back</text>
+<text x="597" y="329" class="mid m">and says who found it</text>
+<text x="830.5" y="232" class="h mid" style="fill:#f7e08a">Photon</text>
+<text x="830.5" y="262" class="mid">a signed announcement</text>
+<text x="830.5" y="304" class="mid m">Says where a calculation</text>
+<text x="830.5" y="329" class="mid m">needs help</text>
+<circle cx="130" cy="120" r="50" fill="#f6a63c"/><g fill="#0f1519" fill-opacity=".55"><circle cx="130" cy="98.5" r="13.5"/><circle cx="148.6" cy="130.8" r="13.5"/><circle cx="111.4" cy="130.8" r="13.5"/></g>
+<path d="M425.9 120L424.7 127.1L421.2 133.1L416.3 137.3L410.7 139.2L405.5 138.8L401.8 136.4L400.2 133L400.8 129.6L403.6 127.3L407.7 126.7L412.4 128.5L416.4 132.5L418.9 138.3L419.1 145.2L417 152L412.6 157.8L406.7 161.6L400.2 163.1L394.2 162.3L389.6 159.5L387.1 155.6L387 151.7L388.9 148.8L392.3 147.7L396.1 148.9L399.4 152.3L401.1 157.5L400.7 163.6L397.9 169.8L392.8 174.8L386.3 177.9L379.2 178.6L372.7 177L367.5 173.4L364.5 168.7L363.9 163.9L365.4 160.1L368.3 158.1L371.8 158.4L374.7 160.9L376.2 165.2L375.5 170.4L372.4 175.6L367.2 179.6L360.5 181.8L353.3 181.5L346.6 178.9L341.5 174.3L338.5 168.7L337.8 163L339.4 158.2L342.4 155.2L346 154.5L349.1 156L350.8 159.4L350.3 163.6L347.5 167.9L342.6 171L336.2 172.3L329.4 171.1L323.1 167.6L318.4 162.2L315.9 155.6L315.7 149.1L317.8 143.5L321.4 139.7L325.6 138.2L329.3 139L331.6 141.6L331.9 145.2L329.8 148.8L325.6 151.2L320 151.9L313.9 150.1L308.4 146L304.5 140.1L302.8 133L303.6 126L306.5 120L311 115.8L316.1 113.9L320.7 114.4L323.9 116.7L325.1 120L323.9 123.3L320.7 125.6L316.1 126.1L311 124.2L306.5 120L303.6 114L302.8 107L304.5 99.9L308.4 94L313.9 89.9L320 88.1L325.6 88.8L329.8 91.2L331.9 94.8L331.6 98.4L329.3 101L325.6 101.8L321.4 100.3L317.8 96.5L315.7 90.9L315.9 84.4L318.4 77.8L323.1 72.4L329.4 68.9L336.2 67.7L342.6 69L347.5 72.1L350.3 76.4L350.8 80.6L349.1 84L346 85.5L342.4 84.8L339.4 81.8L337.8 77L338.5 71.3L341.5 65.7L346.6 61.1L353.3 58.5L360.5 58.2L367.2 60.4L372.4 64.4L375.5 69.6L376.2 74.8L374.7 79.1L371.8 81.6L368.3 81.9L365.4 79.9L363.9 76.1L364.5 71.3L367.5 66.6L372.7 63L379.2 61.4L386.3 62.1L392.8 65.2L397.9 70.2L400.7 76.4L401.1 82.5L399.4 87.7L396.1 91.1L392.3 92.3L388.9 91.2L387 88.3L387.1 84.4L389.6 80.5L394.2 77.7L400.2 76.9L406.7 78.4L412.6 82.2L417 88L419.1 94.8L418.9 101.7L416.4 107.5L412.4 111.5L407.7 113.3L403.6 112.7L400.8 110.4L400.2 107L401.8 103.6L405.5 101.2L410.7 100.8L416.3 102.7L421.2 106.9L424.7 112.9L425.9 120" stroke="#45c4b0" stroke-width="4"/>
+<path d="M530 164Q560 150 590 122" stroke="#f283a5" stroke-width="4" stroke-dasharray="0 9" stroke-opacity="1"/>
+<circle cx="608" cy="108" r="22" fill="#f283a5"/><path d="M598.8 108h0M617.2 108h0" stroke="#0f1519" stroke-opacity=".6" stroke-width="11"/>
+<path d="M752 142L755.2 142.1L758.7 143.5L762.2 144.8L765.2 144.3L767.4 141L768.9 135.1L770 128L771.6 122.1L774.4 121L778.5 124.6L783.4 131L788.5 138.1L793.1 143.5L796.7 145.2L799.1 142.6L800.5 136.2L801.2 127.6L802.1 119.3L803.6 113.5L806.3 111.7L810.1 114.3L814.8 120.1L819.9 127.3L824.7 133.3L828.6 136.2L831.4 134.7L833 129.2L833.8 121L834.6 112.4L835.9 105.7L838.2 102.7L841.7 104.2L846.3 109.3L851.3 116.3L856.3 122.9L860.5 126.8L863.5 126.5L865.4 122L866.4 114.3L867.1 105.6L868.2 98.2L870.2 94.1L873.4 94.4L877.8 98.6L882.7 105.4L887.8 112.3L892.1 116.7L895 115.8L896.9 111.3L898.4 105.4L900.1 100.1L902.3 97L905.3 96.3L908.6 97.1L912 98" stroke="#f7e08a" stroke-width="4"/><path d="M901.4 94.9L912 98L904.5 106" stroke="#f7e08a" stroke-width="4"/>
+
+</svg>

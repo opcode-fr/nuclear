@@ -1,0 +1,7 @@
+/target
+__pycache__/
+/spike/target
+/demo/module/target
+
+# Local deployment settings (demo/deploy.py)
+demo/local.env
