@@ -1,12 +1,12 @@
 //! GPU trial: does the same WGSL program give the same result everywhere, and is it worth it?
 //! Throwaway code. Report: docs/spike-3.md.
+mod kernel;
 use std::time::Instant;
 
 const MATMUL: &str = include_str!("../shaders/matmul.wgsl");
 const MIX: &str = include_str!("../shaders/mix.wgsl");
 const SIZES: [usize; 3] = [512, 1024, 2048];
 const MIX_LEN: usize = 1 << 18;
-const MIX_ROUNDS: u32 = 2048;
 
 fn runs() -> usize {
     std::env::var("RUNS").ok().and_then(|v| v.parse().ok()).unwrap_or(5)
@@ -44,57 +44,42 @@ fn median(mut t: Vec<f64>) -> f64 {
     t[t.len() / 2]
 }
 
-/// CPU reference on every core. Blocks of 64 k keep B in cache without changing the order of sums.
+/// Runs `work` on each band of `out`, on every core. Threads pick the next band when they are done with theirs.
+fn bands<T: Send>(out: &mut [T], band: usize, threads: usize, work: impl Fn(usize, &mut [T]) + Sync) {
+    let list = std::sync::Mutex::new(out.chunks_mut(band).enumerate());
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            s.spawn(|| {
+                loop {
+                    let Some((i, part)) = list.lock().unwrap().next() else { break };
+                    work(i, part);
+                }
+            });
+        }
+    });
+}
 fn cpu_matmul<T: Copy + Send + Sync>(
-    n: usize, a: &[u32], b: &[u32], threads: usize, get: fn(u32) -> T, put: fn(T) -> u32,
+    n: usize,
+    a: &[u32],
+    b: &[u32],
+    threads: usize,
+    get: fn(u32) -> T,
+    put: fn(T) -> u32,
     step: impl Fn(T, T, T) -> T + Sync,
 ) -> Vec<u32> {
     let a: Vec<T> = a.iter().map(|&x| get(x)).collect();
     let b: Vec<T> = b.iter().map(|&x| get(x)).collect();
     let mut out = vec![get(0); n * n];
-    let rows = n.div_ceil(threads);
-    std::thread::scope(|s| {
-        for (t, part) in out.chunks_mut(rows * n).enumerate() {
-            let (a, b, step) = (&a, &b, &step);
-            s.spawn(move || {
-                for kb in (0..n).step_by(64) {
-                    for (r, line) in part.chunks_mut(n).enumerate() {
-                        let i = t * rows + r;
-                        for k in kb..(kb + 64).min(n) {
-                            let x = a[i * n + k];
-                            for (o, &y) in line.iter_mut().zip(&b[k * n..(k + 1) * n]) {
-                                *o = step(*o, x, y);
-                            }
-                        }
-                    }
-                }
-            });
-        }
-    });
+    let band = kernel::ROWS * n;
+    bands(&mut out, band, threads, |i, part| kernel::matmul(n, &a[i * band..][..part.len()], &b, part, &step));
     out.into_iter().map(put).collect()
-}
-
-fn mix(mut x: u32, y: u32) -> u32 {
-    for r in 0..MIX_ROUNDS {
-        x = x.wrapping_mul(1_664_525).wrapping_add(y);
-        x ^= x >> (r & 31);
-        x = x.wrapping_add(x / ((y & 1023) + 1)).wrapping_add(x % ((y >> 20) + 1));
-        let s = x as i32;
-        x = (s >> 3).wrapping_sub((s / 7).wrapping_mul(5)).wrapping_add(s % 13) as u32;
-        x = x.rotate_left(5);
-    }
-    x
 }
 fn cpu_mix(a: &[u32], b: &[u32], threads: usize) -> Vec<u32> {
     let mut out = vec![0; a.len()];
-    let part = a.len().div_ceil(threads);
-    std::thread::scope(|s| {
-        for (t, o) in out.chunks_mut(part).enumerate() {
-            s.spawn(move || {
-                for (i, v) in o.iter_mut().enumerate() {
-                    *v = mix(a[t * part + i], b[t * part + i]);
-                }
-            });
+    bands(&mut out, kernel::MIX_BAND, threads, |i, part| {
+        for (k, v) in part.iter_mut().enumerate() {
+            let at = i * kernel::MIX_BAND + k;
+            *v = kernel::mix(a[at], b[at]);
         }
     });
     out
@@ -245,7 +230,7 @@ fn main() {
                 a,
                 b,
                 params: [n as u32, n as u32 / 4, 0, 0],
-                groups: [(n / 4).div_ceil(8) as u32, n.div_ceil(8) as u32],
+                groups: [n as u32 / 32, n as u32 / 32],
                 reference,
                 cpu_ms,
             });
@@ -259,7 +244,7 @@ fn main() {
         src: MIX.into(),
         a,
         b,
-        params: [MIX_LEN as u32, MIX_ROUNDS, 0, 0],
+        params: [MIX_LEN as u32, kernel::MIX_ROUNDS, 0, 0],
         groups: [MIX_LEN.div_ceil(64) as u32, 1],
         reference,
         cpu_ms,
@@ -278,7 +263,10 @@ fn main() {
     let mut wrong = 0;
     for adapter in adapters {
         let info = adapter.get_info();
-        println!("\n## {} | {:?} | {:?} | {} {}", info.name, info.backend, info.device_type, info.driver, info.driver_info);
+        println!(
+            "\n## {} | {:?} | {:?} | {} {}",
+            info.name, info.backend, info.device_type, info.driver, info.driver_info
+        );
         let Ok((device, queue)) = block_on(adapter.request_device(&Default::default())) else {
             println!("device refused");
             continue;
@@ -289,7 +277,9 @@ fn main() {
             let differ = out.iter().zip(&c.reference).filter(|(x, y)| x != y).count();
             let verdict = if c.float {
                 let ulps = out.iter().zip(&c.reference).map(|(&x, &y)| ulp(x, y)).max().unwrap_or(0);
-                let abs = out.iter().zip(&c.reference)
+                let abs = out
+                    .iter()
+                    .zip(&c.reference)
                     .map(|(&x, &y)| (f32::from_bits(x) - f32::from_bits(y)).abs())
                     .fold(0f32, f32::max);
                 format!("{differ}/{} differ, max {ulps} ulp, max abs {abs:.2e}", out.len())

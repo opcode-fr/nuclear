@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Nuclear, GPU trial - one page behind a private link, results in its log. Nothing runs when idle.
+Parameters:
+  Name: { Type: String }
+  TokenSha256: { Type: String, AllowedPattern: "[0-9a-f]{64}" }
+Resources:
+  Log:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${Name}", RetentionInDays: 90 }
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "${Name}-lambda"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }]
+      Policies:
+        - PolicyName: log
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: [{ Effect: Allow, Action: ["logs:CreateLogStream", "logs:PutLogEvents"], Resource: !GetAtt Log.Arn }]
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref Name
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      Handler: index.handler
+      MemorySize: 256
+      Timeout: 5
+      ReservedConcurrentExecutions: 5 # caps the bill if the address leaks
+      Role: !GetAtt Role.Arn
+      LoggingConfig: { LogGroup: !Ref Log }
+      Environment: { Variables: { TOKEN_SHA256: !Ref TokenSha256 } }
+      Code: { ZipFile: "exports.handler = async () => ({ statusCode: 503 })" } # replaced by deploy.py
+  Url:
+    Type: AWS::Lambda::Url
+    Properties: { TargetFunctionArn: !GetAtt Function.Arn, AuthType: NONE }
+  AllowUrl:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Function, Principal: "*", Action: "lambda:InvokeFunctionUrl", FunctionUrlAuthType: NONE }
+  AllowInvoke:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Function, Principal: "*", Action: "lambda:InvokeFunction", InvokedViaFunctionUrl: true }
+Outputs:
+  Url: { Value: !GetAtt Url.FunctionUrl }
