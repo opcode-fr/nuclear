@@ -1,0 +1,38 @@
+# cpu 1 threads | 2560 variants | 1500 generations | seed 1 | 23762 weights
+# bars on the held-out text: letter frequencies 4.339 bits, pairs of letters 3.387 bits
+round | train batch bits | held-out bits | s/round
+0 | 5.661 | 5.641 | 0.000
+50 | 3.777 | 3.831 | 1.559
+100 | 3.635 | 3.597 | 1.582
+150 | 3.501 | 3.495 | 1.576
+200 | 3.447 | 3.416 | 1.573
+250 | 3.311 | 3.379 | 1.614
+300 | 3.481 | 3.318 | 1.584
+350 | 3.250 | 3.310 | 1.582
+400 | 3.319 | 3.278 | 1.562
+450 | 3.283 | 3.257 | 1.647
+500 | 3.252 | 3.239 | 1.572
+550 | 3.057 | 3.221 | 1.643
+600 | 3.331 | 3.208 | 1.562
+650 | 3.219 | 3.193 | 1.587
+700 | 3.109 | 3.201 | 1.589
+750 | 3.207 | 3.180 | 1.567
+800 | 3.076 | 3.180 | 1.573
+850 | 3.201 | 3.168 | 1.572
+900 | 3.185 | 3.155 | 1.558
+950 | 3.080 | 3.140 | 1.564
+1000 | 3.113 | 3.151 | 1.566
+1050 | 3.128 | 3.147 | 1.565
+1100 | 3.157 | 3.130 | 1.560
+1150 | 3.135 | 3.131 | 1.562
+1200 | 3.179 | 3.138 | 1.558
+1250 | 3.066 | 3.136 | 1.569
+1300 | 3.064 | 3.121 | 1.567
+1350 | 3.106 | 3.119 | 1.689
+1400 | 3.124 | 3.103 | 1.569
+1450 | 3.118 | 3.099 | 1.565
+1500 | 3.054 | 3.099 | 1.569
+# total 2367 s | whole held-out text 3.077 bits | other book 3.275 bits
+SAMPLE 0: "        le capitaine nemo ee ciaumentt vofatése les ours dis quislen,.\nnonssila amang paûs poaut an ûtaire l'ob ions net taplagples à\nl'hiçanaupoires, quilévemé apt molsquess dens das mabinaini és telleux affonots, atcieulurne qu'ions des laines ces mous sé puérané,"
+SAMPLE 1: "        la mer était dons les puières qui eexuginada le voue sacbique, ce gans. it lrotogné cerez, qui fi i0chesil de vout ibs-vi:n, le sûpris, en de bamos, etgè les emben qu'ue tend, ce pons deuxquellre des, ect illequau done crémincentencit tail etue, aletee "
+SAMPLE 2: "        \n-- monsieur, dit le. hems catmen se. dabes, les iracdsé li.\nneclesel darprotes à le na ellergéi coure anpasairestondu faséradont !\nlai poycan pa dans da la marnol eaux paypasi !\nrenss, et les cyid s da cantaig les es sellu à dés, aût ce -cunt, dué-pais cixa"
