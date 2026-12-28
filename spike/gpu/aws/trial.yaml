@@ -28,7 +28,7 @@ Resources:
       Handler: index.handler
       MemorySize: 256
       Timeout: 5
-      ReservedConcurrentExecutions: 5 # caps the bill if the address leaks
+      ReservedConcurrentExecutions: 20 # caps the bill if the address leaks
       Role: !GetAtt Role.Arn
       LoggingConfig: { LogGroup: !Ref Log }
       Environment: { Variables: { TOKEN_SHA256: !Ref TokenSha256 } }

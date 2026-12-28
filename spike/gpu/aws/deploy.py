@@ -2,7 +2,7 @@
 """Puts the GPU trial online: one Lambda function, its log, nothing else.
 
     deploy.py deploy <link file>   # creates or updates; a new private link is written to the file
-    deploy.py update               # new code, same link
+    deploy.py update               # new template and code, same link
     deploy.py results              # prints the results received, one JSON per line
     deploy.py delete               # removes everything, results included
 
@@ -24,7 +24,17 @@ def aws(*args):
     return json.loads(r.stdout) if r.stdout.strip() else None
 
 
+def stack(*params):
+    subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", NAME, "--template-file", HERE / "trial.yaml", "--no-fail-on-empty-changeset",
+                    "--capabilities", "CAPABILITY_NAMED_IAM", "--tags", f"owner={OWNER}", *params], check=True)
+
+
 def update():
+    stack()  # parameters not given keep their value, the link included
+    publish()
+
+
+def publish():
     with tempfile.TemporaryDirectory() as t:
         code = pathlib.Path(t) / "code.zip"
         with zipfile.ZipFile(code, "w", zipfile.ZIP_DEFLATED) as z:
@@ -37,10 +47,8 @@ def update():
 
 def deploy(link):
     token = secrets.token_urlsafe(16)
-    subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", NAME, "--template-file", HERE / "trial.yaml",
-                    "--capabilities", "CAPABILITY_NAMED_IAM", "--tags", f"owner={OWNER}", "--parameter-overrides",
-                    f"Name={NAME}", f"TokenSha256={hashlib.sha256(token.encode()).hexdigest()}"], check=True)
-    update()
+    stack("--parameter-overrides", f"Name={NAME}", f"TokenSha256={hashlib.sha256(token.encode()).hexdigest()}")
+    publish()
     out = aws("cloudformation", "describe-stacks", "--stack-name", NAME)["Stacks"][0]["Outputs"]
     with open(os.open(link, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         f.write(f"{out[0]['OutputValue']}{token}/")

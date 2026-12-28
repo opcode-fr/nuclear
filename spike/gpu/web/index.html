@@ -1,27 +1,40 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10261f">
 <title>Nuclear, GPU trial</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="intro">
+    <h1>Graphics card against processor</h1>
+    <p>Both compute the same thing on your machine. We want to know how much faster the graphics card is, and whether every card in the world finds exactly the same result.</p>
+    <p class="actions"><button id="go" disabled>Run</button> <button class="invite">Invite someone</button></p>
+    <p class="hint" id="invited" role="status"></p>
+    <p class="hint">Plug the machine in, close heavy applications and keep this page in front. It works hard for a minute or two, longer on a phone.</p>
+  </div>
+  <div class="race">
+    <figure><figcaption>Graphics card <b id="gpu-ms"></b></figcaption><canvas id="gpu" width="768" height="768" role="img" aria-label="Result of the graphics card"></canvas><code id="gpu-hash"></code></figure>
+    <figure><figcaption>Processor <b id="cpu-ms"></b></figcaption><canvas id="cpu" width="768" height="768" role="img" aria-label="Result of the processor"></canvas><code id="cpu-hash"></code></figure>
+    <p class="hint">Each tile sums up a part of the real result: same tiles, same numbers. The race is replayed after each measurement, at the measured pace.</p>
+  </div>
+</header>
 <main>
-<h1>Nuclear, GPU trial</h1>
-<p>Your graphics card and your processor run the same computation. The page checks that both give the expected result, and compares their speed.</p>
-<p class="hint">Plug the machine in, close heavy applications and keep this page in front. The machine works hard for a minute or two, longer on a phone.</p>
-<p><button id="go" disabled>Run</button></p>
-<p id="state" role="status"></p>
-<p id="machine" class="hint"></p>
-<div class="scroll"><table>
-<thead><tr><th>Computation</th><th>GPU</th><th>CPU</th><th>GPU speed</th><th>GPU result</th></tr></thead>
-<tbody id="rows"></tbody>
-</table></div>
-<section id="after" hidden>
-<h2>Send this result?</h2>
-<p>Nothing has left this machine so far. If you click, exactly this is kept: graphics card, browser, hashes and times.</p>
-<p><button id="send">Send the result</button> <span id="sent" role="status"></span></p>
-<pre id="payload"></pre>
-</section>
+  <p id="state" role="status">Nothing runs until you click.</p>
+  <p id="machine"></p>
+  <ol id="rows"></ol>
+  <section id="after" hidden>
+    <h2>Add your machine to the trial</h2>
+    <p>Nothing has left it so far. If you click, we keep the name of the graphics card, the browser, the hashes and the times.</p>
+    <p class="actions"><button id="send">Send the result</button> <button class="invite">Invite someone</button></p>
+    <p id="sent" role="status"></p>
+    <details><summary>See exactly what is sent</summary><pre id="payload"></pre></details>
+  </section>
 </main>
 <script type="module" src="page.js"></script>
+</body>
 </html>

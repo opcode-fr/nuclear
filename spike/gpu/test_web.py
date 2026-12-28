@@ -14,7 +14,8 @@ def serve(site):
 
 
 def play(browser, url, query, send=False):
-    page, seen = browser.new_page(), []
+    context = browser.new_context(viewport={"width": 1360, "height": 850}, permissions=["clipboard-read", "clipboard-write"])
+    page, seen = context.new_page(), []
     page.on("console", lambda m: seen.append(m.text))
     page.on("request", lambda r: seen.append(f"{r.method} {r.url}") if r.method != "GET" else None)
     page.goto(f"{url}?{query}")
@@ -31,7 +32,14 @@ def play(browser, url, query, send=False):
         page.wait_for_selector("#sent:text('Sent')")
         if len(sys.argv) > 1:
             page.screenshot(path=sys.argv[1], full_page=True)
-    page.close()
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("() => document.documentElement.scrollWidth") == 390, "wider than a phone"
+            page.screenshot(path=sys.argv[1].replace(".png", "-phone.png"), full_page=True)
+        page.evaluate("() => { navigator.share = undefined; }")
+        page.click("header .invite")
+        page.wait_for_selector("#invited:text('Link copied')")
+        assert page.evaluate("() => navigator.clipboard.readText()") == url, "the invitation is the link, without the query"
+    context.close()
     return state, rows
 
 
@@ -69,7 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
         good.kill()
         bad.kill()
 print(line)
-assert "integers identical" in state and len(kept["cases"]) == 7 and set(kept) == {"gpu", "browser", "cases"}
+assert "very integer matches" in state and len(kept["cases"]) == 7 and set(kept) == {"gpu", "browser", "cases"}
 assert "DIFFERENT" in wrong_rows and "differ" in wrong, "a wrong result must be caught"
 assert refused == [400, 400, 400, 400, 413] and outside == [404, 404], (refused, outside)
 assert "extra" not in again, "unknown fields must be dropped"
