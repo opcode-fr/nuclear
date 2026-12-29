@@ -22,6 +22,9 @@ Bits par lettre sur le texte jamais vu (plus bas = mieux) :
 - Multiplier les variantes par 10 aide nettement : 3,08 contre 3,48 à génération égale ; à 256 variantes, la courbe plafonne vers 3,5.
 - Déterminisme : CPU et GPU (Vulkan logiciel llvmpipe) donnent des scores identiques, contrôlés automatiquement toutes les 50 générations. Le score en entiers permet de démasquer un tricheur en rejouant une variante.
 
+## Décision
+- Suite sur le texte : ce modèle lettre par lettre reste la charge de travail de l'étape suivante, plutôt que le repli sur un jeu (choix de Brice).
+
 ## Pas encore mesuré
 - Vitesse sur une vraie carte (seulement un GPU logiciel dans le container).
 - Une seule graine : la variance entre essais reste à mesurer.
