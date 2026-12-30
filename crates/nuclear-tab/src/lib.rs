@@ -30,8 +30,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
 
 use borsh::{BorshDeserialize, BorshSerialize};
-use nuclear_core::logbook::{Card, Entry, Logbook, WorkOrder, fingerprint};
-use nuclear_core::{Hash32, InlineOrRef, Nucleon, Outcome, PeerId, PionBody, Signable, Signature, Signed, hash};
+use nuclear_core::learn::Chain;
+use nuclear_core::logbook::{Card, Entry, Logbook, Refusal, WorkOrder, fingerprint};
+use nuclear_core::{Hash32, InlineOrRef, Nucleon, Outcome, PeerId, Pion, PionBody, Signable, Signature, Signed, hash};
 use nuclear_net::binding::{Binding, Channel, Handshake};
 
 /// A grain handed out is taken back after this delay, even if the link still holds.
@@ -161,10 +162,116 @@ struct Pocketed {
     receipts: usize,
 }
 
-pub struct Node {
+/// What a node keeps and judges: the logbook of one reaction (π, § 4.8), or the chain of
+/// the generations of a training (§ 4.9).
+pub trait Book {
+    fn add(&mut self, p: Entry) -> Result<Option<usize>, Refusal>;
+    fn missing(&self, known: &[u64]) -> Vec<Entry>;
+    fn fingerprints(&self) -> Vec<u64>;
+    fn valid_card(&self, c: &Card) -> bool;
+    fn banned(&mut self) -> BTreeSet<PeerId>;
+    fn is_banned(&mut self, g: &PeerId) -> bool {
+        self.banned().contains(g)
+    }
+    /// Grain numbers below this bound may exist.
+    fn grains(&self) -> usize;
+    fn grain(&self, i: usize) -> Option<&Nucleon>;
+    fn receipts(&self, i: usize) -> &[Pion];
+    fn choose(&mut self, members: &[PeerId], taken: &dyn Fn(usize) -> bool, random: u64) -> Option<usize>;
+    /// A grain that holds this node back and that its parent may not see (§ 4.9).
+    fn check(&mut self, _members: &[PeerId], _taken: &dyn Fn(usize) -> bool, _random: u64) -> Option<usize> {
+        None
+    }
+    fn check_all(&mut self);
+    /// What two nodes must share to talk.
+    fn reaction_id(&self) -> Hash32;
+}
+
+impl Book for Logbook {
+    fn add(&mut self, p: Entry) -> Result<Option<usize>, Refusal> {
+        Logbook::add(self, p)
+    }
+    fn missing(&self, known: &[u64]) -> Vec<Entry> {
+        Logbook::missing(self, known)
+    }
+    fn fingerprints(&self) -> Vec<u64> {
+        Logbook::fingerprints(self)
+    }
+    fn valid_card(&self, c: &Card) -> bool {
+        Logbook::valid_card(self, c)
+    }
+    fn banned(&mut self) -> BTreeSet<PeerId> {
+        self.tally().banned.clone()
+    }
+    fn is_banned(&mut self, g: &PeerId) -> bool {
+        Logbook::is_banned(self, g)
+    }
+    fn grains(&self) -> usize {
+        Logbook::grains(self)
+    }
+    fn grain(&self, i: usize) -> Option<&Nucleon> {
+        Logbook::grain(self, i)
+    }
+    fn receipts(&self, i: usize) -> &[Pion] {
+        Logbook::receipts(self, i)
+    }
+    fn choose(&mut self, members: &[PeerId], taken: &dyn Fn(usize) -> bool, random: u64) -> Option<usize> {
+        Logbook::choose(self, members, taken, random)
+    }
+    fn check_all(&mut self) {
+        Logbook::check_all(self)
+    }
+    fn reaction_id(&self) -> Hash32 {
+        self.reaction().id()
+    }
+}
+
+impl Book for Chain {
+    fn add(&mut self, p: Entry) -> Result<Option<usize>, Refusal> {
+        Chain::add(self, p)
+    }
+    fn missing(&self, known: &[u64]) -> Vec<Entry> {
+        Chain::missing(self, known)
+    }
+    fn fingerprints(&self) -> Vec<u64> {
+        Chain::fingerprints(self)
+    }
+    fn valid_card(&self, c: &Card) -> bool {
+        Chain::valid_card(self, c)
+    }
+    fn banned(&mut self) -> BTreeSet<PeerId> {
+        Chain::banned(self).clone()
+    }
+    fn is_banned(&mut self, g: &PeerId) -> bool {
+        Chain::is_banned(self, g)
+    }
+    fn grains(&self) -> usize {
+        Chain::grains(self)
+    }
+    fn grain(&self, i: usize) -> Option<&Nucleon> {
+        Chain::grain(self, i)
+    }
+    fn receipts(&self, i: usize) -> &[Pion] {
+        Chain::receipts(self, i)
+    }
+    fn choose(&mut self, members: &[PeerId], taken: &dyn Fn(usize) -> bool, random: u64) -> Option<usize> {
+        Chain::choose(self, members, taken, random)
+    }
+    fn check(&mut self, members: &[PeerId], taken: &dyn Fn(usize) -> bool, random: u64) -> Option<usize> {
+        Chain::check(self, members, taken, random)
+    }
+    fn check_all(&mut self) {
+        Chain::check_all(self)
+    }
+    fn reaction_id(&self) -> Hash32 {
+        self.work_order().body.reaction.id()
+    }
+}
+
+pub struct Node<B: Book = Logbook> {
     me: PeerId,
     card: Card,
-    logbook: Logbook,
+    logbook: B,
     reaction_id: Hash32,
     channels: u16,
     fanout: usize,
@@ -195,7 +302,7 @@ pub fn verify(p: &PeerId, bytes: &[u8], s: &Signature) -> bool {
     nuclear_net::verify_bytes(p, bytes, &s.0)
 }
 
-impl Node {
+impl Node<Logbook> {
     /// `source`: the key that the page knows; any other work order is refused.
     pub fn new(
         source: PeerId,
@@ -206,15 +313,42 @@ impl Node {
         fanout: usize,
         random: u64,
     ) -> io::Result<Self> {
-        let mut logbook = Logbook::new(work_order, source, me, verify)
+        let logbook = Logbook::new(work_order, source, me, verify)
             .ok_or_else(|| err("work order refused: not signed by the source"))?;
+        Node::with(logbook, me, card, channels, fanout, random)
+    }
+}
+
+impl Node<Chain> {
+    /// A training (design § 4.9): `text` must be the one of the work order, `start` a
+    /// checkpoint `(g, W_g)` read back from the directory, if any.
+    #[allow(clippy::too_many_arguments)]
+    pub fn learning(
+        source: PeerId,
+        work_order: &WorkOrder,
+        me: PeerId,
+        card: Card,
+        text: Vec<u8>,
+        start: Option<(u32, Vec<i8>)>,
+        channels: u16,
+        fanout: usize,
+        random: u64,
+    ) -> io::Result<Self> {
+        let chain = Chain::new(work_order, source, me, verify, text, start)
+            .ok_or_else(|| err("work order refused: not signed by the source, or another text"))?;
+        Node::with(chain, me, card, channels, fanout, random)
+    }
+}
+
+impl<B: Book> Node<B> {
+    fn with(mut logbook: B, me: PeerId, card: Card, channels: u16, fanout: usize, random: u64) -> io::Result<Self> {
         if card.gluon() != me {
             return Err(err("card of another node"));
         }
         logbook.add(Entry::Card(card.clone())).map_err(|_| err("invitation refused"))?;
         Ok(Node {
             me,
-            reaction_id: logbook.reaction().id(),
+            reaction_id: logbook.reaction_id(),
             deposited: BTreeSet::new(),
             card,
             logbook,
@@ -239,7 +373,7 @@ impl Node {
     pub fn me(&self) -> PeerId {
         self.me
     }
-    pub fn logbook(&mut self) -> &mut Logbook {
+    pub fn logbook(&mut self) -> &mut B {
         &mut self.logbook
     }
     pub fn action(&mut self) -> Option<Action> {
@@ -422,7 +556,10 @@ impl Node {
     /// A channel has computed the grain.
     pub fn done(&mut self, grain: u32, outcome: Outcome, output: Vec<u8>, fuel_used: u64) {
         self.busy = self.busy.saturating_sub(1);
-        if let Some(n) = self.logbook.grain(grain as usize).filter(|_| outcome == Outcome::Ok) {
+        if outcome == Outcome::Ok && self.logbook.grain(grain as usize).is_none() {
+            // A generation set aside since (§ 4.9): the result belongs to no reaction any more.
+            self.taken.remove(&(grain as usize));
+        } else if let Some(n) = self.logbook.grain(grain as usize).filter(|_| outcome == Outcome::Ok) {
             let body = PionBody {
                 nucleon_id: n.id(),
                 result_hash: hash(&output),
@@ -583,8 +720,9 @@ impl Node {
             (Place::Parent, Message::Work { grains }) => {
                 self.requested = self.requested.saturating_sub(grains.len() as u32);
                 for g in grains {
+                    // A grain of a generation not closed here yet (§ 4.9) waits in the pocket.
                     let grain = g as usize;
-                    if grain < self.logbook.grains() {
+                    if self.pocket.len() < MEMBERS_MAX {
                         self.pocket.push(Pocketed { grain, receipts: self.logbook.receipts(grain).len() });
                     }
                 }
@@ -698,25 +836,34 @@ impl Node {
     /// A grain for one of `members`: the root chooses it from the logbook,
     /// a coordinator from what its parent handed to it.
     fn take(&mut self, members: &[PeerId]) -> Option<usize> {
+        // xorshift: spreads the draws, no security role; the seed comes from crypto.
+        self.random ^= self.random << 13;
+        self.random ^= self.random >> 7;
+        self.random ^= self.random << 17;
         if self.root {
-            // xorshift: spreads the draws, no security role; the seed comes from crypto.
-            self.random ^= self.random << 13;
-            self.random ^= self.random >> 7;
-            self.random ^= self.random << 17;
             let taken = &self.taken;
             return self.logbook.choose(members, &|i| taken.contains_key(&i), self.random);
         }
         let k = self.pocket.iter().position(|e| {
+            if self.logbook.grain(e.grain).is_none() {
+                return false;
+            }
             let r = self.logbook.receipts(e.grain);
             members.iter().any(|m| r.iter().all(|p| p.body.gluon != *m))
-        })?;
-        Some(self.pocket.remove(k).grain)
+        });
+        match k {
+            Some(k) => Some(self.pocket.remove(k).grain),
+            None => {
+                let taken = &self.taken;
+                self.logbook.check(members, &|i| taken.contains_key(&i), self.random)
+            }
+        }
     }
 
     /// Shares out what can be: my channels, then my children, then asks the parent.
     fn pump(&mut self) {
         let banned: Vec<u32> = {
-            let b = self.logbook.tally().banned.clone();
+            let b = self.logbook.banned();
             self.links.iter().filter(|(_, l)| l.hello && b.contains(&l.expected)).map(|(i, _)| *i).collect()
         };
         for i in banned {
@@ -730,13 +877,16 @@ impl Node {
             self.take_census();
         }
         let logbook = &self.logbook;
-        self.pocket.retain(|e| logbook.receipts(e.grain).len() == e.receipts);
+        self.pocket.retain(|e| match logbook.grain(e.grain) {
+            Some(_) => logbook.receipts(e.grain).len() == e.receipts,
+            None => e.grain >= logbook.grains(),
+        });
         let deadline = self.now + LEASE_MS;
         while self.busy < self.channels {
             let Some(g) = self.take(&[self.me]) else { break };
+            let Some(nucleon) = self.logbook.grain(g).cloned() else { break };
             self.busy += 1;
             self.taken.insert(g, (Taker::Me, deadline));
-            let nucleon = self.logbook.grain(g).expect("in the reaction").clone();
             self.actions.push_back(Action::Execute { grain: g as u32, nucleon });
         }
         let children: Vec<u32> =
@@ -772,3 +922,5 @@ impl Node {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_learn;

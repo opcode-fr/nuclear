@@ -187,6 +187,8 @@ pub struct Logbook {
     tally: Option<Tally>,
     /// Check all the grains, not a sample (wrong final result).
     all: bool,
+    /// Gluons banned elsewhere (another reaction of the same chain, design § 4.9).
+    excluded: BTreeSet<PeerId>,
 }
 
 /// Short fingerprint of an entry: used to avoid sending back what the other already has.
@@ -197,7 +199,15 @@ pub fn fingerprint(p: &Entry) -> u64 {
 impl Logbook {
     /// `None` if the work order is not signed by `source` or exceeds the bounds.
     pub fn new(c: &WorkOrder, source: PeerId, me: PeerId, verify: VerifySig) -> Option<Self> {
-        let r = &c.body.reaction;
+        Self::derived(c, source, me, verify, &[])
+    }
+
+    /// The reaction of the work order whose input is followed by `suffix` (a generation of a
+    /// chain, design § 4.9): every node derives it, the source signs only the work order.
+    pub fn derived(c: &WorkOrder, source: PeerId, me: PeerId, verify: VerifySig, suffix: &[u8]) -> Option<Self> {
+        let mut r = c.body.reaction.clone();
+        r.input.extend_from_slice(suffix);
+        let r = &r;
         let bounds = r.slice > 0 && r.a < r.b && (r.b - r.a).div_ceil(r.slice) <= GRAINS_MAX;
         if c.body.abi != ABI || r.source != source || !bounds || !signed(verify, c) {
             return None;
@@ -214,7 +224,16 @@ impl Logbook {
             fingerprints: BTreeSet::new(),
             tally: None,
             all: false,
+            excluded: BTreeSet::new(),
         })
+    }
+
+    /// Gluons to treat as banned, whatever their receipts here.
+    pub fn exclude(&mut self, banned: &BTreeSet<PeerId>) {
+        if *banned != self.excluded {
+            self.excluded = banned.clone();
+            self.tally = None;
+        }
     }
 
     pub fn reaction(&self) -> &Reaction {
@@ -227,6 +246,11 @@ impl Logbook {
 
     pub fn grains(&self) -> usize {
         self.grains.len()
+    }
+
+    /// Grain of a nucleon of this reaction.
+    pub fn grain_of(&self, nucleon_id: &Hash32) -> Option<usize> {
+        self.index.get(nucleon_id).copied()
     }
 
     pub fn receipts(&self, i: usize) -> &[Pion] {
@@ -322,7 +346,7 @@ impl Logbook {
     /// Rejudges everything from the entries: the result does not depend on their order of
     /// arrival.
     fn judge(&self) -> Tally {
-        let mut banned = BTreeSet::new();
+        let mut banned = self.excluded.clone();
         loop {
             let mut b = Tally { banned, ..Tally::default() };
             let mut new = BTreeSet::new();

@@ -326,6 +326,23 @@ Measurable criterion of proper operation: on a reference reaction, total energy 
 
 **Idle cost**: zero tabs, zero requests. During the computation, the tab has a one-second timer, an exception to the rule of § 6.6: it is computing anyway.
 
+### 4.9 A chain of reactions: training a small model together (demonstrator 2, proposal)
+
+> Proposal, in progress in `nuclear-core::learn`, `nuclear-tab` and `demo/learn/`. Workload: the letter-by-letter text model of spike 4 (Decision, `docs/spike-4.md`). Nothing here is settled until it carries "Decision".
+
+Same frame as § 4.8 (work order, cards, logbook, cascade between tabs, serverless directory, invitations), with one difference: the work is not one reaction but a **chain**. Generation `g` scores variants of the weights `W_g`; `W_{g+1}` depends on its results.
+
+- **Work order**: signed once by the source: module, text, settings (variants per generation, batch, steps), initial weights by seed, number of generations. A node computes nothing else.
+- **Derived reaction**: generation `g` is the reaction of the work order whose input also carries `g` and `hash(W_g)`. Its grains are slices of variants (a variant = a seed, § spike 4); a receipt is the list of integer scores of its slice. No signature is needed for it: every node derives it, and the source's signature covers the rest.
+- **Next weights**: `W_{g+1} = update(W_g, scores)`, in integers only (ranks, seeded noise, seeded rounding). Every node computes it and gets the same bytes: nobody hands out weights, nobody has to be trusted for them.
+- **Closing a generation**: in each node, when its logbook of `g` is complete and the checks due are done (§ 4.8: 3 receipts per new author, then 5%). Two honest nodes that see the same receipts close with the same result. A node trusts its own receipts, so the root can be ahead of its children: a child whose parent hands it only grains of generations it has not closed yet computes, on its own, the checks that hold it back (`Chain::check`), otherwise the cascade stalls (found by `nuclear-tab` tests).
+- **A cheater found late**: the receipts of a banned gluon are ignored in the generations still kept (the last 8). If that changes a closed generation, the node goes back to it: the weights that followed change, so do the derived reactions, and the receipts computed on the old weights no longer belong to any reaction. Lost: the work done since. Because a new author is checked on its first receipts before a generation closes, this costs at most a few generations, and the result does not depend on the order in which receipts arrive.
+- **Newcomer**: it does not replay the whole history. The root deposits, beside the receipts, a **checkpoint** `(g, W_g)` from time to time; the newcomer starts from the last one and from the receipts that follow. Limit to say plainly: a checkpoint is checked by its hash against the receipts that were computed on it, not recomputed from the start: an invitee who deposits false weights can make the training start again from worse weights, not fabricate scores.
+- **GPU**: only on the participant's click, with pause and an intensity setting; the page computes on the CPU (WASM, all cores) otherwise, or if the browser has no WebGPU. Same integers on both, so a GPU receipt is checked by a CPU recomputation and the other way round (spike 4). The GPU work of a slice is cut into several submissions (§ `docs/gpu.md`).
+- **What the page shows**: the model progressing (bits per letter on text never used for training, a sample of generated text), the number of tabs and GPUs, and what this tab has contributed.
+
+**Not covered**: opening to everyone (§ 5.1 would apply), models that do not fit in a tab, floats on GPU (`agree` of `docs/gpu.md`).
+
 ## 5. Entanglement and reputation
 
 ### 5.1 Checking

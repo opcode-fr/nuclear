@@ -6,6 +6,7 @@
 //! without floats or `HashMap` (integers, bytes and ordered lists).
 
 pub mod fission;
+pub mod learn;
 pub mod logbook;
 pub mod merkle;
 pub mod msg;

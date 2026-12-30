@@ -33,19 +33,54 @@ fn card(by: &Identity, gluon: PeerId) -> Card {
     Card { invitation: by.sign(i), membership: invitee.sign(MembershipBody { invitee: invitee.peer_id(), gluon }) }
 }
 
-struct Sim {
-    nodes: Vec<Option<(Identity, Node)>>,
+/// What a simulated node keeps, and how it computes a grain (a cheater flips a bit).
+pub(crate) trait Sample: Book + Sized {
+    fn make(k: usize, id: &Identity) -> Node<Self>;
+    fn compute(n: &mut Node<Self>, grain: u32, nucleon: &Nucleon) -> Vec<u8>;
+}
+
+impl Sample for Logbook {
+    fn make(k: usize, id: &Identity) -> Node<Self> {
+        let s = source();
+        Node::new(s.peer_id(), &work_order(&s), id.peer_id(), card(&s, id.peer_id()), 1, FANOUT.get(), k as u64 + 1)
+            .unwrap()
+    }
+    fn compute(_: &mut Node<Self>, _: u32, nucleon: &Nucleon) -> Vec<u8> {
+        nucleon.id().to_vec()
+    }
+}
+
+thread_local! {
+    /// Fanout of the nodes made by [`Sample::make`].
+    pub(crate) static FANOUT: std::cell::Cell<usize> = const { std::cell::Cell::new(4) };
+}
+
+pub(crate) struct Sim<B: Sample = Logbook> {
+    nodes: Vec<Option<(Identity, Node<B>)>>,
     /// (node, link) ↔ (node, link)
     handles: BTreeMap<(usize, u32), (usize, u32)>,
     root: Option<usize>,
-    cheaters: Vec<usize>,
+    pub(crate) cheaters: Vec<usize>,
     unreachable_peers: Vec<usize>,
     calculations: usize,
     t: u64,
 }
 
-impl Sim {
+impl Sim<Logbook> {
     fn new() -> Self {
+        Self::empty()
+    }
+
+    fn correct(&mut self, k: usize) {
+        let c = self.n(k).logbook();
+        let ids: Vec<Hash32> = (0..c.grains()).map(|i| c.grain(i).unwrap().id()).collect();
+        let r = c.results().expect("complete reaction");
+        assert!(ids.iter().zip(r).all(|(i, r)| i[..] == *r), "a wrong result was kept");
+    }
+}
+
+impl<B: Sample> Sim<B> {
+    pub(crate) fn empty() -> Self {
         Sim {
             nodes: vec![],
             handles: BTreeMap::new(),
@@ -57,20 +92,18 @@ impl Sim {
         }
     }
 
-    fn arrives(&mut self, fanout: usize) -> usize {
+    pub(crate) fn arrives(&mut self, fanout: usize) -> usize {
         let k = self.nodes.len();
         let id = Identity::from_seed([k as u8 + 10; 32]);
-        let s = source();
-        let mut n =
-            Node::new(s.peer_id(), &work_order(&s), id.peer_id(), card(&s, id.peer_id()), 1, fanout, k as u64 + 1)
-                .unwrap();
+        FANOUT.set(fanout);
+        let mut n = B::make(k, &id);
         n.tick(self.t);
         self.nodes.push(Some((id, n)));
         self.make_contact(k);
         k
     }
 
-    fn n(&mut self, k: usize) -> &mut Node {
+    pub(crate) fn n(&mut self, k: usize) -> &mut Node<B> {
         &mut self.nodes[k].as_mut().unwrap().1
     }
 
@@ -103,7 +136,7 @@ impl Sim {
         }
     }
 
-    fn leave(&mut self, k: usize) {
+    pub(crate) fn leave(&mut self, k: usize) {
         self.nodes[k] = None;
         if self.root == Some(k) {
             self.root = None;
@@ -119,7 +152,7 @@ impl Sim {
     }
 
     /// Moves forward by one action per node; false when nothing moves any more.
-    fn step(&mut self, max_calculations: usize) -> bool {
+    pub(crate) fn step(&mut self, max_calculations: usize) -> bool {
         let mut moved = false;
         for k in 0..self.nodes.len() {
             if self.nodes[k].is_none() {
@@ -153,7 +186,7 @@ impl Sim {
                         continue; // calculation never returned
                     }
                     self.calculations += 1;
-                    let mut s = nucleon.id().to_vec();
+                    let mut s = B::compute(self.n(k), grain, &nucleon);
                     if self.cheaters.contains(&k) {
                         s[0] ^= 1;
                     }
@@ -165,20 +198,13 @@ impl Sim {
         moved
     }
 
-    fn spin(&mut self, max_calculations: usize) {
+    pub(crate) fn spin(&mut self, max_calculations: usize) {
         for _ in 0..200_000 {
             if !self.step(max_calculations) {
                 return;
             }
         }
         panic!("the network does not settle");
-    }
-
-    fn correct(&mut self, k: usize) {
-        let c = self.n(k).logbook();
-        let ids: Vec<Hash32> = (0..c.grains()).map(|i| c.grain(i).unwrap().id()).collect();
-        let r = c.results().expect("complete reaction");
-        assert!(ids.iter().zip(r).all(|(i, r)| i[..] == *r), "a wrong result was kept");
     }
 }
 
