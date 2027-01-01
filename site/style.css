@@ -1,0 +1,153 @@
+/* Colours of docs/images/generate.py: a bubble-chamber plate. */
+:root {
+  --bg: #0f1519; --line: #33414a; --ink: #f3ecdc; --muted: #aab5b9;
+  --nucleon: #f6a63c; --gluon: #45c4b0; --pion: #f283a5; --photon: #f7e08a; --bad: #ff6257;
+  --paper: #f3ecdc; --paper-ink: #0f1519; --paper-muted: #4c585e;
+  --body: "Avenir Next", Avenir, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --side: clamp(20px, 5vw, 72px);
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 18px/1.55 var(--body); }
+h1, h2, h3, p, ol, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
+p { text-wrap: pretty; }
+a { color: inherit; text-underline-offset: 4px; }
+canvas { display: block; width: 100%; }
+.wrap { max-width: 1320px; margin: 0 auto; padding: 0 var(--side); }
+.skip { position: absolute; left: -999px; z-index: 2; background: var(--ink); color: var(--bg); padding: 12px 18px; }
+.skip:focus { left: 12px; top: 12px; }
+:focus-visible { outline: 3px solid var(--photon); outline-offset: 3px; }
+.paper :focus-visible { outline-color: var(--paper-ink); }
+
+/* Headings drawn as strokes (letters.js). --cap: height of a capital. */
+[data-strokes] { font-weight: 700; }
+.drawn { display: inline-flex; flex-wrap: wrap; gap: .62em .68em; font-size: var(--cap); line-height: 1; vertical-align: top; }
+.drawn svg { height: 1.22em; width: auto; max-width: 100%; overflow: visible; margin: -.11em 0; }
+.drawn path { fill: none; stroke: currentColor; stroke-width: 13; stroke-linecap: round; stroke-linejoin: round; }
+.drawn .halo { stroke: none; }
+.hero .halo { stroke: var(--bg); stroke-width: 34; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+h2 { --cap: clamp(24px, 4vw, 50px); font-size: clamp(28px, 4.4vw, 56px); line-height: 1.15; }
+h3 { --cap: clamp(21px, 2vw, 27px); font-size: 26px; line-height: 1.25; }
+
+.button, button { font: 600 18px/1.2 var(--body); min-height: 48px; padding: 12px 22px; border-radius: 6px; border: 2px solid var(--gluon); background: var(--gluon); color: var(--bg); cursor: pointer; text-decoration: none; display: inline-block; touch-action: manipulation; }
+.button:hover, button:hover { background: #6bd6c5; border-color: #6bd6c5; }
+button:disabled { opacity: .4; cursor: default; }
+button.quiet { background: none; color: var(--ink); border-color: var(--line); }
+button.quiet:hover { border-color: var(--muted); }
+.paper .button { background: var(--paper-ink); border-color: var(--paper-ink); color: var(--paper); }
+.controls, .actions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.big { font-size: clamp(21px, 2.1vw, 28px); line-height: 1.4; max-width: 34em; }
+.fine, .caption { font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 62ch; }
+.status { font-weight: 600; min-height: 3.1em; }
+.c-nucleon { color: var(--nucleon); } .c-gluon { color: var(--gluon); } .c-pion { color: var(--pion); } .c-photon { color: var(--photon); } .c-bad { color: var(--bad); }
+
+/* Hero */
+.hero { position: relative; min-height: min(100svh, 900px); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+#chamber { position: absolute; inset: 0; height: 100%; cursor: crosshair; }
+.hero nav, .hero-text { position: relative; pointer-events: none; width: 100%; max-width: 1320px; margin: 0 auto; padding: 26px var(--side); }
+.hero a { pointer-events: auto; }
+nav { display: flex; justify-content: space-between; align-items: center; }
+nav .mark { --cap: 19px; text-decoration: none; }
+nav span a { text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg); display: inline-block; padding: 10px 0; margin-left: clamp(16px, 3vw, 34px); text-decoration: none; }
+nav span a:hover { text-decoration: underline; }
+.hero-text { padding-bottom: clamp(36px, 7vh, 76px); }
+h1 { --cap: clamp(22px, 4.1vw, 58px); font-size: clamp(32px, 5vw, 66px); line-height: 1.1; }
+h1 > span { display: block; }
+h1 > span + span { margin-top: clamp(30px, 5vw, 68px); }
+h1 .then { color: var(--muted); }
+h1 .drawn { display: flex; }
+.lead { font-size: clamp(19px, 1.7vw, 23px); line-height: 1.45; max-width: 35em; margin: 34px 0 28px; }
+.hero .actions span { color: var(--muted); }
+
+/* Paper sections */
+.paper { background: var(--paper); color: var(--paper-ink); padding: clamp(64px, 9vw, 128px) 0; }
+.paper .fine { color: var(--paper-muted); }
+.why { display: grid; gap: 28px clamp(32px, 6vw, 96px); margin: 40px 0 clamp(56px, 8vw, 104px); }
+.why > div > p + p { margin-top: 1em; }
+.git-head { display: flex; flex-wrap: wrap; gap: 18px 32px; align-items: center; justify-content: space-between; }
+.switch { display: inline-flex; border: 2px solid var(--paper-ink); border-radius: 6px; }
+.switch button { border: 0; border-radius: 3px; background: none; color: var(--paper-ink); min-width: 104px; }
+.switch button[aria-pressed=true] { background: var(--paper-ink); color: var(--paper); }
+#graph { display: block; width: 100%; margin: 26px 0 18px; overflow: visible; }
+#graph path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#graph .g, #graph .n { transition: opacity .45s; }
+[data-mode=git] #graph .n, [data-mode=nuclear] #graph .g { opacity: 0; }
+.git ol { list-style: none; display: grid; gap: 22px 28px; }
+.git li { display: grid; }
+.git li > div { grid-area: 1 / 1; transition: opacity .45s, visibility .45s; }
+.git li b { font-size: 24px; }
+.git li p { max-width: 30ch; }
+[data-mode=git] li .n, [data-mode=nuclear] li .g { opacity: 0; visibility: hidden; }
+
+/* Scenes */
+.how { padding: clamp(64px, 9vw, 128px) 0 clamp(64px, 9vw, 120px); }
+.how > .wrap > .big { margin-top: 30px; }
+.scene { display: grid; gap: 30px clamp(32px, 5vw, 80px); padding-top: clamp(72px, 9vw, 120px); }
+.say { display: flex; flex-direction: column; gap: 18px; align-self: start; }
+.say > p { max-width: 44ch; }
+.plate { min-width: 0; }
+.plate canvas { height: clamp(340px, 42vw, 540px); touch-action: manipulation; }
+.plate .caption { margin-top: 14px; }
+#fission-stage { cursor: pointer; }
+#machines-stage { height: clamp(440px, 42vw, 540px); }
+.steppers { display: grid; gap: 8px; max-width: 400px; }
+.stepper { display: grid; grid-template-columns: 1fr 46px 34px 46px; align-items: center; text-align: center; }
+.stepper > span:first-child { text-align: left; line-height: 1.25; }
+.stepper small { display: block; color: var(--muted); font-size: 15px; }
+.stepper i { display: inline-block; width: 12px; height: 12px; margin-right: 9px; background: var(--c); }
+.stepper button { padding: 0; min-height: 46px; font-size: 24px; background: none; border-color: var(--line); color: var(--ink); }
+.stepper button:hover:enabled { border-color: var(--c); }
+.stepper b { font-variant-numeric: tabular-nums; }
+.over { position: relative; }
+#liar-buttons button { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; background: none; border: 0; border-radius: 50%; padding: 0; min-height: 0; transform: translate(-50%, -50%); }
+.zoom { display: grid; gap: 6px; }
+.zoom label { color: var(--muted); }
+input[type=range] { width: 100%; max-width: 400px; height: 44px; margin: 0; accent-color: var(--photon); cursor: pointer; }
+.hud { margin-top: 14px; min-height: 3.4em; }
+.hud b { font: 700 30px/1.2 var(--body); font-variant-numeric: tabular-nums; margin-right: 8px; }
+#pions { display: flex; flex-wrap: wrap; align-content: center; align-items: center; min-height: clamp(250px, 32vw, 430px); gap: 14px 0; }
+.pion { font: 600 clamp(17px, 1.6vw, 22px)/1.35 var(--mono); background: var(--pion); color: var(--bg); border-radius: 26px; padding: 12px 17px; min-height: 52px; overflow-wrap: anywhere; max-width: 100%; }
+.pion.whole { font-size: clamp(20px, 2.1vw, 30px); padding: 24px 34px; border-radius: 48px; }
+.link { display: inline-flex; align-items: center; max-width: 100%; }
+#pions .joint { width: 46px; min-height: 52px; padding: 0; background: none; border: 0; position: relative; }
+.joint::before { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; border-top: 4px dotted var(--pion); transform: translateY(-50%); }
+.joint::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; border-radius: 50%; background: var(--bg); border: 3px solid var(--pion); transform: translate(-50%, -50%); transition: background .15s; }
+.joint:hover::after { background: var(--pion); }
+
+/* Be a gluon */
+.gluon { padding: clamp(64px, 9vw, 128px) 0; border-top: 1px solid var(--line); }
+.gluon-head { display: grid; gap: 28px clamp(32px, 6vw, 96px); margin: 36px 0 40px; }
+.gluon-head > div { display: grid; gap: 16px; align-content: start; }
+#cores { display: flex; flex-wrap: wrap; gap: 4px 22px; align-items: center; }
+#cores legend { float: left; margin-right: 22px; padding: 0; line-height: 44px; }
+#cores label { min-height: 44px; display: inline-flex; align-items: center; gap: 9px; cursor: pointer; }
+#cores input { width: 20px; height: 20px; margin: 0; accent-color: var(--gluon); }
+#pi-go { font-size: 22px; min-height: 64px; padding: 14px 38px; }
+#pi-plate + .caption { margin: 14px 0 26px; }
+#pi-status { font-size: clamp(20px, 2.1vw, 28px); line-height: 1.35; min-height: 0; font-variant-numeric: tabular-nums; }
+#pi-detail { min-height: 3em; margin: 6px 0 22px; font-variant-numeric: tabular-nums; }
+#pi-digits { font: 600 clamp(16px, 1.9vw, 25px)/1.5 var(--mono); color: var(--gluon); overflow-wrap: anywhere; height: 4.5em; overflow: hidden; }
+
+/* What is true today */
+dl { display: grid; gap: 30px clamp(32px, 6vw, 96px); margin: 44px 0 clamp(56px, 7vw, 88px); }
+dt { font-size: 22px; font-weight: 700; line-height: 1.3; margin-bottom: 4px; }
+dd { max-width: 50ch; }
+.end { border-top: 2px solid var(--paper-ink); padding-top: 32px; display: grid; gap: 22px; }
+footer { padding: 34px 0 44px; color: var(--muted); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; }
+
+@media (min-width: 720px) {
+  .git ol { grid-template-columns: repeat(4, 1fr); }
+  dl { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 960px) {
+  .why { grid-template-columns: 6fr 5fr; }
+  .scene { grid-template-columns: minmax(300px, 4fr) 8fr; }
+  .gluon-head { grid-template-columns: 7fr 5fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}

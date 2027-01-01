@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Nuclear: open computing</title>
+<meta name="description" content="Open source shares the code. Open computing shares the computing. See how Nuclear cuts a huge calculation into pieces, and compute some of them in your tab.">
+<meta name="theme-color" content="#0f1519">
+<meta property="og:title" content="Open computing runs on spare cycles">
+<meta property="og:description" content="Nuclear cuts a huge calculation into small pieces and runs them on whatever machines volunteer. Try being one of them.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://opcode-fr.github.io/nuclear/">
+<meta property="og:image" content="https://opcode-fr.github.io/nuclear/card.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+<a class="skip" href="#why">Skip to the content</a>
+
+<header class="hero" id="top">
+  <canvas id="chamber" aria-hidden="true"></canvas>
+  <nav aria-label="Main">
+    <a class="mark" href="#top" data-strokes>Nuclear</a>
+    <span><a href="#why">Why</a><a href="#how">How</a><a href="https://github.com/opcode-fr/nuclear">GitHub</a></span>
+  </nav>
+  <div class="hero-text">
+    <h1><span class="then" data-strokes>Open source runs on spare time.</span> <span data-strokes>Open computing runs on spare cycles.</span></h1>
+    <p class="lead">Open source lets anyone read, change and share the code. <strong>Open computing</strong> lets anyone lend, use and check the computing. Nuclear is a working prototype of it.</p>
+    <p class="actions"><a class="button" href="#gluon">Be a gluon</a> <span>Your tab computes digits of π. Nothing to install.</span></p>
+  </div>
+</header>
+
+<main>
+<section class="paper" id="why">
+  <div class="wrap">
+    <h2 data-strokes>First we shared the code</h2>
+    <div class="why">
+      <p class="big">Open source put the code in common. Git let thousands of strangers build it together. The computing stayed behind: big calculations still belong to whoever owns the big machines.</p>
+      <div>
+        <p>Meanwhile, your laptop is waiting for you to press a key.</p>
+        <p>Open computing puts that in common too. Bring what you have: a phone, a server, a ten-year-old CPU. Each one becomes a few cores of a virtual GPU that grows with every person who joins.</p>
+        <p class="fine">No relation to the Open Compute Project, which shares the designs of servers. Here we share what servers do.</p>
+      </div>
+    </div>
+
+    <div class="git" data-mode="git">
+      <div class="git-head">
+        <h3>If you know git, you know the shape of it</h3>
+        <div class="switch" role="group" aria-label="Vocabulary">
+          <button type="button" data-set="git" aria-pressed="true">git</button><button type="button" data-set="nuclear" aria-pressed="false">Nuclear</button>
+        </div>
+      </div>
+      <svg id="graph" viewBox="0 0 960 196" aria-hidden="true"></svg>
+      <ol>
+        <li><div class="g"><b>Fork</b><p>Everyone takes a copy to work on.</p></div><div class="n"><b>Fission</b><p>The calculation is cut, and every machine takes a piece.</p></div></li>
+        <li><div class="g"><b>Commit</b><p>A change, with its author's name on it.</p></div><div class="n"><b>Pion</b><p>A result, signed by the machine that found it.</p></div></li>
+        <li><div class="g"><b>Review</b><p>Someone else reads it before it counts.</p></div><div class="n"><b>Entanglement</b><p>Another machine gets the same piece. The answers must match.</p></div></li>
+        <li><div class="g"><b>Merge</b><p>The branches become one project again.</p></div><div class="n"><b>Fusion</b><p>The results become one answer.</p></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="how" id="how">
+  <div class="wrap">
+    <h2 data-strokes>Take it apart</h2>
+    <p class="big">Five steps, from one huge calculation to one answer. Each drawing is yours to poke.</p>
+
+    <article class="scene" id="fission">
+      <div class="say">
+        <h3 class="c-nucleon" data-strokes>Fission</h3>
+        <p>Here is a calculation: 2,048 digits of π, in base 16. Tap it to cut it.</p>
+        <p>A known formula gives any digit without computing the ones before it. So each piece, a <b class="c-nucleon">nucleon</b>, can go to a different machine, and none has to wait for the others.</p>
+        <p class="controls"><button type="button" id="split">Split</button><button type="button" id="unsplit" class="quiet">Put it back</button></p>
+        <p class="status" id="fission-status" role="status">One piece. Only one machine can work on it.</p>
+      </div>
+      <div class="plate"><canvas id="fission-stage" aria-hidden="true"></canvas></div>
+    </article>
+
+    <article class="scene" id="machines">
+      <div class="say">
+        <h3 class="c-gluon" data-strokes>Gluons</h3>
+        <p>A <b class="c-gluon">gluon</b> is any machine that computes. Plug some in and watch them fill one big virtual GPU.</p>
+        <div class="steppers" id="steppers"></div>
+        <p>Unplug one in the middle of its work and its pieces go back on the pile. Nobody has to stay.</p>
+        <p class="status" id="machines-status"></p>
+        <p class="controls"><button type="button" id="machines-again" class="quiet">Start the calculation again</button></p>
+      </div>
+      <div class="plate"><canvas id="machines-stage" aria-hidden="true"></canvas>
+        <p class="caption">Ten times faster than life. Core counts and speeds are examples, with two seconds of work per piece. The GPU is an image: these cores share the work, not a memory.</p></div>
+    </article>
+
+    <article class="scene" id="liar">
+      <div class="say">
+        <h3 class="c-bad" data-strokes>Entanglement</h3>
+        <p>Anyone can join, so anyone can lie. Choose who will, up to three of them, then send the work.</p>
+        <p>Each piece goes to two gluons that don't know about each other. If their answers differ, more copies go out until three agree. Whoever said otherwise is banned.</p>
+        <p class="controls"><button type="button" id="liar-go">Send the work</button><button type="button" id="liar-reset" class="quiet">New gluons</button></p>
+        <p class="status" id="liar-status" role="status">Tap a gluon to turn it into a liar.</p>
+      </div>
+      <div class="plate"><div class="over"><canvas id="liar-stage" aria-hidden="true"></canvas><div id="liar-buttons"></div></div>
+        <p class="caption">Newcomers are checked on every result, like here, until 300 have passed. After that, 2% are checked at random. This bounds the errors without removing them all: a trusted gluon that turns bad gets at most 18 wrong results through per calculation, on average.</p></div>
+    </article>
+
+    <article class="scene" id="cascade">
+      <div class="say">
+        <h3 class="c-photon" data-strokes>Cascade</h3>
+        <p>One machine can't hand out work to a million others. So it talks to a hundred, and each of those talks to a hundred more.</p>
+        <p>Start from your own machine, and zoom out.</p>
+        <p class="zoom"><label for="zoom">Zoom out</label><input type="range" id="zoom" min="0" max="3" step="0.005" value="0"></p>
+        <p class="controls"><button type="button" id="zoom-next">One level up</button></p>
+      </div>
+      <div class="plate"><canvas id="cascade-stage" aria-hidden="true"></canvas>
+        <p class="hud"><b id="cascade-count">1 gluon</b> <span id="cascade-text">This is you.</span></p>
+        <p class="caption">The million is arithmetic, not a test. So far the checking rules were simulated with 100,000 gluons, and real runs use about a dozen processes.</p></div>
+    </article>
+
+    <article class="scene" id="fusion">
+      <div class="say">
+        <h3 class="c-pion" data-strokes>Fusion</h3>
+        <p>Each gluon sends back a <b class="c-pion">pion</b>, a small signed result. Neighbours join two by two until one is left.</p>
+        <p>Join them in any order you like. The answer can't tell.</p>
+        <p class="controls"><button type="button" id="fuse-reset" class="quiet">Break it up again</button></p>
+        <p class="status" id="fusion-status" role="status"></p>
+      </div>
+      <div class="plate"><div id="pions"></div></div>
+    </article>
+  </div>
+</section>
+
+<section class="gluon" id="gluon">
+  <div class="wrap">
+    <h2 data-strokes>Be a gluon</h2>
+    <div class="gluon-head">
+      <p class="big">Those were drawings. This one computes: a WebAssembly module from our test suite, cut into pieces and run on your own cores by the code of our browser gluon.</p>
+      <div>
+        <fieldset id="cores"><legend>Lend</legend></fieldset>
+        <p class="controls"><button type="button" id="pi-go" disabled>Be a gluon</button></p>
+        <p class="fine">It all stays in this tab. Nothing is sent, and nobody else takes part.</p>
+      </div>
+    </div>
+    <noscript><p>This part needs JavaScript.</p></noscript>
+    <canvas id="pi-plate" role="img" aria-label="Ten thousand dots, one per digit of π. Each lights up when its digit has been computed."></canvas>
+    <p class="caption">One dot per digit, in base 16. The bigger the dot, the bigger the digit. Colours tell your cores apart.</p>
+    <p class="status" id="pi-status" role="status">10,000 digits are waiting.</p>
+    <p class="fine" id="pi-detail"></p>
+    <p id="pi-digits" aria-hidden="true"></p>
+  </div>
+</section>
+
+<section class="paper" id="honest">
+  <div class="wrap">
+    <h2 data-strokes>What is true today</h2>
+    <dl>
+      <div><dt>It is a prototype</dt><dd>Programs, browser tabs, relays, checking and delegation all run, and are tested on every change.</dd></div>
+      <div><dt>There is no public network to join</dt><dd>The way connections are tied to identities needs an outside security review first. Until then, you can run Nuclear between your own machines.</dd></div>
+      <div><dt>The GPU is still a trial</dt><dd>Nuclear runs on CPUs. In our trial, the same integer programs gave the same answers on the graphics chips of a Mac and an iPhone. Other brands are still to be tested.</dd></div>
+      <div><dt>Only for work you can cut</dt><dd>If each step needs the one before, more machines won't help. And if it takes a few seconds, your own machine will always finish first.</dd></div>
+      <div><dt>Not for secrets</dt><dd>A gluon sees the data it computes on. Keep sensitive work on machines you admit yourself.</dd></div>
+      <div><dt>No token, no blockchain</dt><dd>Nuclear moves the work around. Why people take part is up to each project built on it.</dd></div>
+    </dl>
+    <div class="end">
+      <p class="big">It is open source too, of course.</p>
+      <p class="actions"><a class="button" href="https://github.com/opcode-fr/nuclear">Read the code</a> <a href="https://github.com/opcode-fr/nuclear#try-it-on-one-machine">Run it on your machine</a> <a href="https://github.com/opcode-fr/nuclear/blob/main/docs/design.md">Read the design</a></p>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap"><p>Nuclear, by opcode. Apache License 2.0.</p><p>No cookies, no trackers, no libraries. Once its drawings have settled, this page computes nothing. An idle gluon does the same.</p></div></footer>
+</body>
+</html>

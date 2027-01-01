@@ -113,3 +113,5 @@ jobs:
         run: /tmp/e2e/bin/python ci/web.py e2e chromium firefox
       - name: π demonstrator end to end (cascade between tabs, handover, take-back, cheater)
         run: /tmp/e2e/bin/python demo/e2e.py chromium firefox
+      - name: Website (drawings, π computed in the tab, nothing drawn at rest)
+        run: /tmp/e2e/bin/python ci/site.py chromium firefox
