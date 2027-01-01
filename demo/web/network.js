@@ -13,7 +13,7 @@ import init, { Node, make_card, hash, seed_public, sign_with_seed } from './nucl
 import { identity } from './key.js';
 
 const SEND = 1, SIGN = 2, CLOSE = 3, CONNECT = 4, SIGNAL = 5, EXECUTE = 6, ORPHAN = 7;
-const FANOUT = 8;
+export const FANOUT = 8;
 const LINK_SETUP_MS = 20_000;
 const LINK_SETUPS_MAX = 32;
 const ENTRIES_PER_DEPOSIT = 200;
@@ -24,7 +24,7 @@ const text = (o) => new TextDecoder().decode(o);
 const bytes = (t) => new TextEncoder().encode(t);
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
-async function load(url) {
+export async function load(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return new Uint8Array(await r.arrayBuffer());
@@ -52,11 +52,8 @@ export class Network {
     this.sign = id.sign;
     this.me = hex(id.public);
     this.card = make_card(this.invitation, id.public);
-    const [workOrder, module] = await Promise.all([load('work-order.bin'), load('module.wasm')]);
     const [random] = crypto.getRandomValues(new BigUint64Array(1));
-    this.n = new Node(deHex(this.config.source), workOrder, id.public, this.card, this.channels, FANOUT, random | 1n);
-    if (hex(hash(module)) !== hex(this.n.module_id())) throw new Error('altered compute program');
-    this.module = module;
+    await this.prepare(id, random | 1n);
     this.reaction = this.n.reaction();
     this.n.tick(Date.now());
     await this.reread();
@@ -67,6 +64,14 @@ export class Network {
     this.tick.onmessage = () => this.beat();
     addEventListener('pagehide', () => this.leave());
     this.search();
+  }
+
+  // The node and its compute program; the training page (demo/learn) has its own.
+  async prepare(id, random) {
+    const [workOrder, module] = await Promise.all([load('work-order.bin'), load('module.wasm')]);
+    this.n = new Node(deHex(this.config.source), workOrder, id.public, this.card, this.channels, FANOUT, random);
+    if (hex(hash(module)) !== hex(this.n.module_id())) throw new Error('altered compute program');
+    this.module = module;
   }
 
   // ---------------- directory ----------------

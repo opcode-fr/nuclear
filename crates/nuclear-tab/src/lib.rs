@@ -25,6 +25,8 @@
 
 #[cfg(target_arch = "wasm32")]
 mod js;
+#[cfg(all(target_arch = "wasm32", feature = "learn"))]
+mod js_learn;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io;
@@ -42,6 +44,8 @@ const WAIT_MS: u64 = 60_000;
 const ENTRIES_PER_MESSAGE: usize = 200;
 const MEMBERS_MAX: usize = 4096;
 const SIGNAL_MAX: usize = 32 * 1024;
+/// Generations between two checkpoints deposited in the directory (24 KB each, § 4.9).
+const CHECKPOINT_EVERY: u32 = 8;
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Message {
@@ -81,6 +85,11 @@ pub enum Message {
         nodes: u32,
         channels: u32,
         coordinators: u32,
+    },
+    /// After the entries: the oldest generation kept and its weights, for a node far behind (§ 4.9).
+    Checkpoint {
+        g: u32,
+        weights: Vec<u8>,
     },
 }
 
@@ -183,6 +192,13 @@ pub trait Book {
         None
     }
     fn check_all(&mut self);
+    /// What a node far behind can start again from (§ 4.9); none for one reaction.
+    fn oldest(&self) -> Option<(u32, Vec<i8>)> {
+        None
+    }
+    fn adopt(&mut self, _g: u32, _weights: Vec<i8>) -> bool {
+        false
+    }
     /// What two nodes must share to talk.
     fn reaction_id(&self) -> Hash32;
 }
@@ -263,6 +279,13 @@ impl Book for Chain {
     fn check_all(&mut self) {
         Chain::check_all(self)
     }
+    fn oldest(&self) -> Option<(u32, Vec<i8>)> {
+        let (g, w) = Chain::oldest(self);
+        (g > 0).then(|| (g, w.to_vec()))
+    }
+    fn adopt(&mut self, g: u32, weights: Vec<i8>) -> bool {
+        Chain::adopt(self, g, weights)
+    }
     fn reaction_id(&self) -> Hash32 {
         self.work_order().body.reaction.id()
     }
@@ -288,6 +311,8 @@ pub struct Node<B: Book = Logbook> {
     busy: u16,
     /// Fingerprints of the entries the directory already has.
     deposited: BTreeSet<u64>,
+    /// Generation of the last checkpoint deposited (§ 4.9).
+    checkpoint_deposited: u32,
     network: (u32, u32, u32),
     random: u64,
     now: u64,
@@ -350,6 +375,7 @@ impl<B: Book> Node<B> {
             me,
             reaction_id: logbook.reaction_id(),
             deposited: BTreeSet::new(),
+            checkpoint_deposited: 0,
             card,
             logbook,
             channels: channels.max(1),
@@ -598,6 +624,23 @@ impl<B: Book> Node<B> {
         self.pump();
     }
 
+    /// A checkpoint from a link or the directory; ignored unless ahead and attested (§ 4.9).
+    pub fn adopt(&mut self, g: u32, weights: Vec<u8>) -> bool {
+        let ok = self.logbook.adopt(g, weights.into_iter().map(|x| x as i8).collect());
+        if ok {
+            self.pump();
+        }
+        ok
+    }
+
+    /// The checkpoint to deposit, if the directory's is `CHECKPOINT_EVERY` generations old.
+    pub fn checkpoint_to_deposit(&self) -> Option<(u32, Vec<i8>)> {
+        self.logbook.oldest().filter(|(g, _)| *g >= self.checkpoint_deposited + CHECKPOINT_EVERY)
+    }
+    pub fn checkpoint_deposited(&mut self, g: u32) {
+        self.checkpoint_deposited = self.checkpoint_deposited.max(g);
+    }
+
     /// Entries read back from the directory (resuming a calculation left by others).
     pub fn load(&mut self, entries: Vec<Entry>) {
         self.deposited(&entries);
@@ -696,6 +739,13 @@ impl<B: Book> Node<B> {
                 for p in self.logbook.missing(&e).chunks(ENTRIES_PER_MESSAGE) {
                     self.send(i, &Message::Entries(p.to_vec()))?;
                 }
+                if let Some((g, w)) = self.logbook.oldest() {
+                    self.send(i, &Message::Checkpoint { g, weights: w.iter().map(|&x| x as u8).collect() })?;
+                }
+                Ok(())
+            }
+            (Place::Parent | Place::Child, Message::Checkpoint { g, weights }) => {
+                self.adopt(g, weights);
                 Ok(())
             }
             (Place::Parent | Place::Child, Message::Entries(ps)) => {

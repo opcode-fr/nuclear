@@ -610,20 +610,55 @@ impl Chain {
             let next = self.open(one.g + 1, weights).expect("same work order");
             self.gens[last].closed = Some(scores);
             self.gens.push(next);
-            let k = self.gens.len() - 1;
-            for p in std::mem::take(&mut self.pending) {
-                match self.gens[k].book.grain_of(&p.body.nucleon_id) {
-                    Some(_) => {
-                        let _ = self.gens[k].book.add(Entry::Receipt(p));
-                    }
-                    None => self.pending.push_back(p),
-                }
-            }
+            self.absorb();
             if self.gens.len() > KEEP {
                 let mut old = self.gens.remove(0);
                 self.sticky.extend(old.book.tally().banned.iter().copied());
             }
         }
+    }
+
+    /// The receipts set aside that belong to the open generation go into it.
+    fn absorb(&mut self) {
+        let k = self.gens.len() - 1;
+        for p in std::mem::take(&mut self.pending) {
+            match self.gens[k].book.grain_of(&p.body.nucleon_id) {
+                Some(_) => {
+                    let _ = self.gens[k].book.add(Entry::Receipt(p));
+                }
+                None => self.pending.push_back(p),
+            }
+        }
+    }
+
+    /// The oldest generation kept and its weights: what a node far behind starts again from.
+    pub fn oldest(&self) -> (u32, &[i8]) {
+        (self.gens[0].g, &self.gens[0].weights)
+    }
+
+    /// Starts again from `(g, W_g)`, handed by a link or the directory, if it is ahead of the
+    /// open generation and a receipt set aside, signed by an invited and unbanned gluon, was
+    /// computed on it (its derived reaction carries `hash(W_g)`). The generations kept here
+    /// are dropped: they are behind. Limit (§ 4.9): an invitee may attest false weights with
+    /// its own receipts; the training then starts again from worse weights.
+    pub fn adopt(&mut self, g: u32, weights: Vec<i8>) -> bool {
+        if weights.len() != NP || g <= self.current().g || g > self.settings.generations {
+            return false;
+        }
+        let Some(one) = self.open(g, weights) else { return false };
+        let attested = self
+            .pending
+            .iter()
+            .any(|p| !self.banned.contains(&p.body.gluon) && one.book.grain_of(&p.body.nucleon_id).is_some());
+        if !attested {
+            return false;
+        }
+        for mut old in std::mem::replace(&mut self.gens, vec![one]) {
+            self.sticky.extend(old.book.tally().banned.iter().copied());
+        }
+        self.absorb();
+        self.settle();
+        true
     }
 
     /// A grain worth computing by one of `members`: a disputed grain first, then a check
@@ -706,6 +741,23 @@ impl Chain {
     pub fn checkpoint(&self) -> (u32, &[i8]) {
         let c = self.current();
         (c.g, &c.weights)
+    }
+
+    /// Distinct authors of receipts in the generations kept.
+    pub fn participants(&mut self) -> usize {
+        self.authors().len()
+    }
+
+    /// State of each grain of the open generation, and whether `me` signed a receipt for it.
+    pub fn grid(&mut self) -> Vec<(State, bool)> {
+        let me = self.me;
+        let c = self.gens.last_mut().expect("at least one");
+        let states = c.book.tally().states.clone();
+        states
+            .into_iter()
+            .enumerate()
+            .map(|(i, s)| (s, c.book.receipts(i).iter().any(|p| p.body.gluon == me)))
+            .collect()
     }
 
     /// Bits per letter of the open generation's weights on `text` (display only).

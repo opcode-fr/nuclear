@@ -18,3 +18,14 @@ python3 demo/deploy.py delete              # remove everything but the key of th
 ```
 
 A guest can pass on their link with the "Share the invitation" button of the page. The invitation link contains a secret: send it privately, never in a ticket or a commit.
+
+## Demonstrator 2: training a model together (`demo/learn/`, design § 4.9, proposal)
+
+Same network as the π page (`web/network.js`, the directory), with a chain of generations instead of one reaction: each tab scores variants of the small text model of spike 4 in Web Workers, on the CPU (the tab's own `nuclear_tab_bg.wasm`, feature `learn`).
+
+```
+python3 demo/learn/build.py site <dir> trial   # or 1500; NUCLEAR_SOURCE: seed of the source
+python3 demo/learn/e2e.py chromium chromium    # Playwright, in-memory directory
+```
+
+The e2e covers tabs training together, a cheater banned, the root leaving, the same weights everywhere at the end (and a model that has learnt), a newcomer replaying the directory, a damaged invitation. Not deployed yet, no GPU yet.

@@ -7,7 +7,7 @@ use nuclear_core::logbook::{InvitationBody, MembershipBody, WorkOrderBody};
 use nuclear_core::{ABI, Reaction, encode};
 use nuclear_net::Identity;
 
-const GENERATIONS: u32 = 5;
+const GENERATIONS: u32 = 12;
 
 fn source() -> Identity {
     Identity::from_seed([3; 32])
@@ -173,6 +173,21 @@ fn everyone_leaves_then_a_newcomer_resumes_from_the_checkpoint() {
     s.leave(1);
     let k = s.arrives(4);
     assert!(s.n(k).logbook().current().g >= started.0);
+    s.spin(usize::MAX);
+    finished_with(&mut s, k, &alone());
+}
+
+#[test]
+fn a_newcomer_far_behind_starts_from_the_checkpoint_of_its_parent() {
+    let mut s = Sim::<Chain>::empty();
+    for _ in 0..2 {
+        s.arrives(4);
+    }
+    while s.n(0).logbook().oldest().0 == 0 {
+        assert!(s.step(usize::MAX), "the network stopped before dropping a generation");
+    }
+    assert!(!s.n(0).logbook().finished());
+    let k = s.arrives(4);
     s.spin(usize::MAX);
     finished_with(&mut s, k, &alone());
 }

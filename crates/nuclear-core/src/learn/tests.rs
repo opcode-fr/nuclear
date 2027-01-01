@@ -207,6 +207,32 @@ fn resumes_from_a_checkpoint() {
 }
 
 #[test]
+fn a_node_far_behind_adopts_an_attested_checkpoint() {
+    let mut a = chain(1, 12);
+    let mut log = Vec::new();
+    run(&mut a, &[(1, false), (2, false)], &mut log);
+    let (one, w) = (a.oldest().0, a.oldest().1.to_vec());
+    assert!(one > 0, "nothing was dropped: the test proves nothing");
+    let mut b = chain(4, 12);
+    for i in 1..=5 {
+        b.add(card(g(i))).unwrap();
+    }
+    // What a link hands over: the receipts of the generations it keeps, then the checkpoint.
+    let kept: Vec<Entry> = log.into_iter().filter(|e| a.missing(&[]).iter().any(|k| k == e)).collect();
+    for e in kept {
+        let _ = b.add(e);
+    }
+    assert_eq!(b.current().g, 0, "without the checkpoint, the receipts are of no use");
+    let mut false_w = w.clone();
+    false_w[0] = false_w[0].wrapping_add(1);
+    assert!(!b.adopt(one, false_w), "weights that no receipt was computed on");
+    assert!(b.adopt(one, w));
+    assert!(!b.adopt(one, a.oldest().1.to_vec()), "not ahead any more");
+    run(&mut b, &[(4, false)], &mut Vec::new());
+    assert_eq!(b.current().weights, a.current().weights);
+}
+
+#[test]
 fn refuses_another_text() {
     let mut t = text();
     t[3] = 0;

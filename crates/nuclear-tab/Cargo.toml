@@ -10,6 +10,10 @@ publish.workspace = true
 # cdylib: the browser's .wasm; rlib: the native tests.
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# The training node of demonstrator 2 (design § 4.9), off for the π page.
+learn = []
+
 [dependencies]
 nuclear-core.workspace = true
 nuclear-net.workspace = true
