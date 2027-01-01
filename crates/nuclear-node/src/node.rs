@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::io;
-use std::net::TcpListener;
+use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::{Duration, Instant};
@@ -32,6 +32,7 @@ use nuclear_core::{
     PeerId, PhotonBody, Pion, PionBody, Proof, Reaction, ReactionInfo, Role, Verif, verify_proof,
 };
 use nuclear_exec::Runtime;
+use nuclear_net::member::{Admitted, Member, unix_now};
 use nuclear_net::photon::Emitter;
 use nuclear_net::{Identity, Session, Writer, check};
 use wasmtime::Module;
@@ -47,6 +48,10 @@ const CHANNELS_MAX: u16 = 256;
 const ORPHANS_MAX: usize = 4096;
 /// Nucleons audited at most per `Audit` message (a range of 2·10⁷ at ×10).
 pub const AUDIT_MAX: usize = 1 << 16;
+
+/// Private mode: the revocation file is read again at this interval, during a reaction
+/// only.
+const REVOCATIONS_EVERY: Duration = Duration::from_secs(2);
 
 /// Target fanout: direct children at most (Decision, v0.13, § 4.1).
 pub const FANOUT: usize = 100;
@@ -88,6 +93,16 @@ pub struct State {
     pub refuses: usize,
     /// Reputations asked of the parent for sub-coordinators: to relay to them.
     pub relay_on: BTreeMap<PeerId, BTreeSet<u64>>,
+    /// Private mode: the open connections of the members, to cut those whose
+    /// certificate ends (revoked, expired) during the reaction.
+    links: BTreeMap<u64, Link>,
+    next_link: u64,
+}
+
+struct Link {
+    peer: PeerId,
+    until: u64,
+    tcp: TcpStream,
 }
 
 /// A sub-delegation: the signed mandate and the sub-coordinator's connection.
@@ -127,6 +142,8 @@ pub struct Node {
     pub lease_ms: u64,
     /// Coordinator: the connection to its parent (reputation of its children).
     pub parent: Option<Writer>,
+    /// Private mode (§ 5.5): only the members of this network are served.
+    pub member: Option<Arc<Member>>,
     pub state: Mutex<State>,
     pub cv: Condvar,
     pub begin: Instant,
@@ -148,6 +165,7 @@ impl Node {
         cascade: Option<Cascade>,
         lease_ms: u64,
         parent: Option<Writer>,
+        member: Option<Arc<Member>>,
     ) -> Self {
         Node {
             id,
@@ -162,6 +180,7 @@ impl Node {
             cascade,
             lease_ms,
             parent,
+            member,
             state: Mutex::new(State {
                 scheduler,
                 children: 0,
@@ -174,6 +193,8 @@ impl Node {
                 candidates: BTreeSet::new(),
                 refuses: 0,
                 relay_on: BTreeMap::new(),
+                links: BTreeMap::new(),
+                next_link: 0,
             }),
             cv: Condvar::new(),
             begin: Instant::now(),
@@ -347,12 +368,139 @@ fn name(n: &Node) -> &'static str {
     }
 }
 
+/// Private mode: a member's connection, known to the guard as long as it lives.
+struct Linked<'a> {
+    n: &'a Node,
+    member: &'a Member,
+    number: u64,
+    /// Number of the last revocation list the child received.
+    seq: u64,
+}
+
+impl<'a> Linked<'a> {
+    fn open(n: &'a Node, member: &'a Member, s: &Session, a: Admitted) -> Result<Self, Error> {
+        let (peer, tcp) = (s.peer(), s.tcp().try_clone()?);
+        let mut e = n.state.lock().unwrap();
+        let number = e.next_link;
+        e.next_link += 1;
+        e.links.insert(number, Link { peer, until: a.until, tcp });
+        drop(e);
+        let l = Linked { n, member, number, seq: a.seq };
+        // Revoked since its admission: the guard may have gone by before the insertion.
+        if member.is_revoked(&peer) {
+            return Err(format!("{} not admitted: certificate revoked", peer.hex()).into());
+        }
+        // Its list may be newer than ours: the guard applies it.
+        n.cv.notify_all();
+        Ok(l)
+    }
+
+    /// The list to send to the child, if it has changed since the last time.
+    fn news(&mut self) -> Option<Msg> {
+        let l = self.member.list().filter(|l| l.body.seq > self.seq)?;
+        self.seq = l.body.seq;
+        Some(Msg::Revocations(Box::new(l)))
+    }
+}
+
+impl Drop for Linked<'_> {
+    fn drop(&mut self) {
+        self.n.state.lock().unwrap().links.remove(&self.number);
+    }
+}
+
+/// Private mode: watches over the members served by `n` until the end of its range.
+/// A newer revocation list (dropped in our file, sent by the parent, shown by a child)
+/// cuts the revoked, redoes what they returned unverified, and goes down to the
+/// sub-coordinators; an expired certificate only cuts. No thread in public mode.
+pub fn guard(n: &Arc<Node>) {
+    let Some(m) = n.member.clone() else { return };
+    let n = n.clone();
+    let revoked = |m: &Member| -> (u64, BTreeSet<PeerId>) {
+        m.list().map_or_else(Default::default, |l| (l.body.seq, l.body.revoked.iter().map(|(g, _)| *g).collect()))
+    };
+    let (mut seq, mut known) = revoked(&m);
+    std::thread::spawn(move || {
+        let mut pending: BTreeSet<PeerId> = BTreeSet::new();
+        let mut read = Instant::now();
+        loop {
+            {
+                let e = n.state.lock().unwrap();
+                if e.clos || e.abort {
+                    return;
+                }
+                drop(n.cv.wait_timeout(e, REVOCATIONS_EVERY.saturating_sub(read.elapsed())).unwrap());
+            }
+            if read.elapsed() >= REVOCATIONS_EVERY {
+                read = Instant::now();
+                if let Err(e) = m.reload() {
+                    eprintln!("{}: revocations: {e}", name(&n));
+                }
+            }
+            let mut news = None;
+            if m.seq() > seq {
+                let (s, now) = revoked(&m);
+                println!("REVOCATIONS seq={s} nodes={}", now.len());
+                pending.extend(now.difference(&known));
+                (seq, known) = (s, now);
+                news = m.list();
+            }
+            let time = unix_now();
+            let mut e = n.state.lock().unwrap();
+            let before = e.links.len();
+            e.links.retain(|_, l| {
+                let why = if known.contains(&l.peer) {
+                    "REVOKED"
+                } else if l.until <= time {
+                    "EXPIRED"
+                } else {
+                    return true;
+                };
+                println!("{why} {}", l.peer.hex());
+                let _ = l.tcp.shutdown(Shutdown::Both);
+                false
+            });
+            let mut changed = e.links.len() < before;
+            // A finished range is already fused: redone only if the parent asks for it.
+            if !pending.is_empty() && !e.finished() {
+                let t = n.now();
+                for g in std::mem::take(&mut pending) {
+                    e.scheduler.set_reputation(g, 0, true, t);
+                }
+                n.log(&mut e);
+                e.restart = true;
+                changed = true;
+            }
+            let subs: Vec<Writer> = match news {
+                Some(_) => e.sub.values().map(|s| s.writer.clone()).collect(),
+                None => Vec::new(),
+            };
+            drop(e);
+            if changed {
+                n.cv.notify_all();
+            }
+            if let Some(l) = news {
+                for w in subs {
+                    let _ = w.send(&Msg::Revocations(Box::new(l.clone())));
+                }
+            }
+        }
+    });
+}
+
 fn connection(n: &Arc<Node>, mut s: Session) -> Result<(), Error> {
+    let link = match n.member.as_deref() {
+        Some(m) => {
+            let a = s.admit(m, false)?;
+            Some(Linked::open(n, m, &s, a)?)
+        }
+        None => None,
+    };
     match s.receive()? {
         Msg::Hello { abi: ABI, reaction_id, channels }
             if reaction_id == n.reaction_id && (1..=CHANNELS_MAX).contains(&channels) =>
         {
-            child(n, s, channels, false)
+            child(n, s, channels, false, link)
         }
         Msg::OrphanHello { abi: ABI, reaction_id, channels, from }
             if reaction_id == n.reaction_id && (1..=CHANNELS_MAX).contains(&channels) =>
@@ -364,9 +512,11 @@ fn connection(n: &Arc<Node>, mut s: Session) -> Result<(), Error> {
                 s.send(&Msg::Refusal { reason: "coordinator not taken back yet".into() })?;
                 return Ok(());
             }
-            child(n, s, channels, true)
+            child(n, s, channels, true, link)
         }
-        Msg::Mandate { abi: ABI, reaction_id } if reaction_id == n.reaction_id && n.cascade.is_some() => mandate(n, s),
+        Msg::Mandate { abi: ABI, reaction_id } if reaction_id == n.reaction_id && n.cascade.is_some() => {
+            mandate(n, s, link)
+        }
         _ => {
             s.send(&Msg::Refusal { reason: "invalid message or unknown reaction".into() })?;
             Ok(())
@@ -403,7 +553,7 @@ impl Drop for Place<'_> {
 }
 
 /// A gluon: `Hello` received, then `Return`s until `End` (pull model, § 4.2).
-fn child(n: &Node, mut s: Session, channels: u16, orphan: bool) -> Result<(), Error> {
+fn child(n: &Node, mut s: Session, channels: u16, orphan: bool, mut link: Option<Linked>) -> Result<(), Error> {
     let gluon = s.peer();
     {
         let e = n.state.lock().unwrap();
@@ -491,6 +641,9 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool) -> Result<(), Er
                 if e.abort {
                     return Err("parent lost: child dropped without End".into());
                 }
+                if link.as_ref().is_some_and(|l| !e.links.contains_key(&l.number)) {
+                    return Ok(()); // revoked or expired
+                }
                 // Promoted: it returns what it has in progress, then leaves to coordinate.
                 if e.clos || (promoted && wait) {
                     break Msg::End;
@@ -545,6 +698,9 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool) -> Result<(), Er
             if ready.len() > 4 * usize::from(CHANNELS_MAX) {
                 ready.clear();
             }
+        }
+        if let Some(m) = link.as_mut().and_then(Linked::news) {
+            s.send(&m)?;
         }
         let end = reply == Msg::End;
         s.send(&reply)?;
@@ -621,7 +777,7 @@ impl Drop for Opened<'_> {
 /// during a lease, or if the connection drops before the acceptance, the range is
 /// taken back. After the `End`, the connection stays open until the fold-back of
 /// this node: it is used for the audits that come from above.
-fn mandate(n: &Arc<Node>, mut s: Session) -> Result<(), Error> {
+fn mandate(n: &Arc<Node>, mut s: Session, mut link: Option<Linked>) -> Result<(), Error> {
     let coord = s.peer();
     let cascade = n.cascade.as_ref().expect("checked by the caller");
     // A promoted coordinator comes back where it was a gluon: place within twice the
@@ -676,6 +832,10 @@ fn mandate(n: &Arc<Node>, mut s: Session) -> Result<(), Error> {
     s.tcp().set_read_timeout(Some(Duration::from_millis(n.lease_ms.max(1))))?;
     let (mut reader, writer) = s.split()?;
     n.state.lock().unwrap().sub.insert(number, Sub { delegation: d, writer: writer.clone(), waiting: VecDeque::new() });
+    // A list that arrived since the admission, before this connection was known to the guard.
+    if let Some(m) = link.as_mut().and_then(Linked::news) {
+        writer.send(&m)?;
+    }
     // The fusion pion under audit and the drawn nucleons.
     let mut in_audit: Option<(FusionPion, Vec<usize>)> = None;
     loop {
@@ -712,7 +872,8 @@ fn mandate(n: &Arc<Node>, mut s: Session) -> Result<(), Error> {
                 // Signed by their gluons: the coordinator only carries them.
                 let mut e = n.state.lock().unwrap();
                 for pion in pions.into_iter().take(ORPHANS_MAX) {
-                    if check(&pion) {
+                    let revoked = n.member.as_ref().is_some_and(|m| m.is_revoked(&pion.body.gluon));
+                    if !revoked && check(&pion) {
                         let t = n.now();
                         let _ = e.scheduler.give_back(pion.body.gluon, pion, t);
                     }
@@ -895,11 +1056,11 @@ pub fn announce(n: &Node, addrs: &[String], port: u16, relay: Option<&RelayLink>
             abi: ABI,
             emitter: n.id.peer_id(),
             role: n.role,
-            mode: Mode::Public,
+            mode: if n.member.is_some() { Mode::Private } else { Mode::Public },
             addrs: addrs.to_vec(),
             reactions: vec![info],
             seq,
-            cert: None,
+            cert: n.member.as_ref().map(|m| m.cert().clone()),
         });
         if seq == 1 && n.role == Role::Source {
             // Entry point of a browser gluon, which does not pick up multicast (§ 6.2).

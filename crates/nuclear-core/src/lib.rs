@@ -395,11 +395,56 @@ pub fn verify_proof(
     unreachable!("the last level is a pion or an error")
 }
 
-/// Private mode: the network key signs the emitter (not used yet).
+/// Longest name in a certificate: a photon that carries one still fits in a datagram.
+pub const NAME_MAX: usize = 64;
+/// Revoked nodes at most in a list.
+pub const REVOKED_MAX: usize = 10_000;
+
+/// Private mode (design § 5.5): the network key admits `node` until `until`.
 #[derive(BorshSerialize, BorshDeserialize, Clone, PartialEq, Eq, Debug)]
-pub struct Cert {
+pub struct CertBody {
     pub network: PeerId,
-    pub sig: Signature,
+    pub node: PeerId,
+    /// For the humans only; visible in the photons of an emitter.
+    pub name: String,
+    /// Unix time, in seconds.
+    pub until: u64,
+}
+
+impl Signable for CertBody {
+    const DOMAIN: &'static [u8] = b"nuclear/1 cert";
+    fn signer(&self) -> PeerId {
+        self.network
+    }
+}
+
+pub type Cert = Signed<CertBody>;
+
+/// The nodes that the network no longer admits although their certificate has not
+/// expired. The list with the highest `seq` replaces the others, whoever carries it.
+#[derive(BorshSerialize, BorshDeserialize, Clone, PartialEq, Eq, Debug)]
+pub struct RevocationsBody {
+    pub network: PeerId,
+    pub seq: u64,
+    /// Each node with the expiry of its last certificate: past it, the entry is useless.
+    pub revoked: Vec<(PeerId, u64)>,
+}
+
+impl Signable for RevocationsBody {
+    const DOMAIN: &'static [u8] = b"nuclear/1 revocations";
+    fn signer(&self) -> PeerId {
+        self.network
+    }
+}
+
+pub type Revocations = Signed<RevocationsBody>;
+
+/// What a member shows at its admission: its certificate, and the revocation list it
+/// holds.
+#[derive(BorshSerialize, BorshDeserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Credentials {
+    pub cert: Cert,
+    pub revocations: Option<Revocations>,
 }
 
 /// Signed announcement (design § 3.5).

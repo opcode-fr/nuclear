@@ -12,9 +12,12 @@
 //! nuclear relay  [--listen IP:PORT] [--proxy IP,…] [--max-connections N] [--max-per-ip N]
 //!                [--max-circuits-to N] [--max-circuits-from N] [--circuit-s S] [--circuit-mb MB]
 //!                [--key <file>]                    (feature `relay` only)
+//! nuclear id --key <file>, nuclear network create|admit|revoke|list   (see network.rs)
 //! verification: [--threshold R] [--p-ppm P] [--lease-ms MS] [--channels N]
+//!               [--audit-ppm P] [--audit-min N] [--truth-ppm P]
 //! internet: [--relay ws://host:port] [--ping auto|always]
-//! common:   [--key <file>] [--photon-port PORT]
+//! common:   [--key <file>] [--photon-port PORT] [private]
+//! private:  --cert <file> [--revocations <file>]     (then --key is required)
 //! ```
 //!
 //! Without `--key`, the key is ephemeral (new identity at each launch).
@@ -22,6 +25,11 @@
 //! = `p` in millionths (20,000, i.e. 2%), `--channels` = compute channels of the
 //! source for the votes that no trusted gluon can give (1); `--reputation` keeps
 //! the reputation and the banned from one reaction to the next (§ 5.2).
+//! Audits of the coordinators (§ 5.6): `max(--audit-ppm of the range, --audit-min)`
+//! (3,000 and 30; both at 0: none); `--truth-ppm` = ground truth of the source (5,000).
+//! Private mode (§ 5.5): with `--cert`, the node speaks only to members of its
+//! network; no trial period (`R` and `R_coord` at 0) and `p` at 5,000 by default.
+//! `--revocations` (`<cert>.revocations`) is read again during a reaction.
 //! Slices (§ 4.4): `--slice` = calibration grain, `--slice-max` = maximum size of
 //! a nucleon (16 grains); between the two, the size follows the measured rate of
 //! each gluon. `--fuel` is the fuel of one grain.
@@ -38,6 +46,7 @@
 mod control;
 mod coordinator;
 mod gluon;
+mod network;
 mod node;
 #[cfg(feature = "relay")]
 mod relay;
@@ -45,12 +54,17 @@ mod source;
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use nuclear_core::scheduler::Params;
 use nuclear_net::Identity;
+use nuclear_net::member::Member;
 use nuclear_net::relay::Ping;
 
 type Error = Box<dyn std::error::Error>;
+
+/// `p` between admitted machines, in millionths (Decision): enough to spot a failing one.
+const PRIVATE_P_PPM: u32 = 5_000;
 
 /// Options `--key value`; `--flag` without a value is "".
 struct Args(BTreeMap<String, String>);
@@ -104,14 +118,50 @@ impl Args {
     fn params(&self) -> Result<Params, Error> {
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).map_err(|e| e.to_string())?;
-        let default = Params::design(secret);
+        let mut default = Params::design(secret);
+        if self.private() {
+            (default.threshold, default.p_ppm) = (0, PRIVATE_P_PPM);
+        }
         Ok(Params {
             threshold: self.number("threshold", default.threshold)?,
             p_ppm: self.number::<u32>("p-ppm", default.p_ppm)?.min(1_000_000),
             lease_ms: self.number("lease-ms", default.lease_ms)?,
             source_channels: self.number::<u32>("channels", default.source_channels)?.clamp(1, 256),
+            audit_ppm: self.number::<u32>("audit-ppm", default.audit_ppm)?.min(1_000_000),
+            audit_min: self.number("audit-min", default.audit_min)?,
+            truth_ppm: self.number::<u32>("truth-ppm", default.truth_ppm)?.min(1_000_000),
             ..default
         })
+    }
+
+    /// Is a certificate given? An empty `--cert` is an error later, never the public mode.
+    fn private(&self) -> bool {
+        self.flag("cert")
+    }
+
+    /// `R_coord` (§ 4.1): in private mode, the certificate is enough.
+    fn coord_threshold(&self) -> Result<u32, Error> {
+        self.number("coord-threshold", if self.private() { 0 } else { source::R_COORD })
+    }
+
+    /// Our membership of a private network, with `--cert`.
+    fn member(&self, id: &Identity) -> Result<Option<Arc<Member>>, Error> {
+        if !self.private() {
+            return match self.flag("revocations") {
+                true => Err("--revocations without --cert".into()),
+                false => Ok(None),
+            };
+        }
+        let file = self.required("cert")?;
+        self.required("key").map_err(|_| "--cert requires --key: the certificate admits a lasting key")?;
+        let cert = nuclear_core::decode(&std::fs::read(file)?).map_err(|e| format!("{file}: {e}"))?;
+        let list = match self.flag("revocations") {
+            true => self.required("revocations")?.to_string(),
+            false => format!("{file}.revocations"),
+        };
+        let m = Member::new(cert, id.peer_id(), list.into())?;
+        println!("PRIVATE network={} revocations={}", m.network().hex(), m.seq());
+        Ok(Some(Arc::new(m)))
     }
 
     fn identity(&self) -> Result<Identity, Error> {
@@ -128,9 +178,13 @@ fn main() -> ExitCode {
         Some("gluon") => Args::read(&raw[1..]).and_then(|a| gluon::launch(&a)),
         Some("source") => Args::read(&raw[1..]).and_then(|a| source::launch(&a)),
         Some("coordinator") => Args::read(&raw[1..]).and_then(|a| coordinator::launch(&a)),
+        Some("id") => Args::read(&raw[1..]).and_then(|a| network::identity(&a)),
+        Some("network") => network::launch(&raw[1..]),
         #[cfg(feature = "relay")]
         Some("relay") => Args::read(&raw[1..]).and_then(|a| relay::launch(&a)),
-        _ => Err("usage: nuclear gluon|source|coordinator|relay [options] (see the header of main.rs)".into()),
+        _ => {
+            Err("usage: nuclear gluon|source|coordinator|relay|id|network [options] (see the header of main.rs)".into())
+        }
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

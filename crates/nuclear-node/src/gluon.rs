@@ -36,6 +36,7 @@ use nuclear_core::{
     verify_chain,
 };
 use nuclear_exec::{Channels, Done, Runtime, Work};
+use nuclear_net::member::{Member, concerns};
 use nuclear_net::photon::{Filter, PORT, PhotonReceiver};
 use nuclear_net::relay::{Control, Ping};
 use nuclear_net::{Identity, Session, check};
@@ -83,6 +84,7 @@ pub fn launch(a: &Args) -> Result<(), Error> {
     let once = a.flag("once");
     let cheat = Cheat::read(a)?;
     let id = Arc::new(a.identity()?);
+    let member = a.member(&id)?;
     // The engine is loaded at startup (the "full gluon" budget of § 1.1).
     let runtime = Arc::new(Runtime::new()?);
     let channels = Channels::start(runtime.clone(), c);
@@ -114,6 +116,9 @@ pub fn launch(a: &Args) -> Result<(), Error> {
     let mut dropped: Option<PeerId> = None;
     loop {
         let p = photons.receive(&id)?;
+        if !concerns(member.as_deref(), &p) {
+            continue;
+        }
         let e = p.body.emitter;
         if e == followed && p.body.role == Role::Source {
             for r in &p.body.reactions {
@@ -151,6 +156,7 @@ pub fn launch(a: &Args) -> Result<(), Error> {
                     from,
                     pions.clone(),
                     &id,
+                    member.as_deref(),
                     &runtime,
                     &channels,
                     c,
@@ -173,9 +179,18 @@ pub fn launch(a: &Args) -> Result<(), Error> {
                     Ok(Issue::Promoted) => {
                         println!("PROMOTED by={}", &target.hex()[..16]);
                         let k = candidacy.as_ref().expect("candidate");
-                        if let Err(e) =
-                            coordinator::promoted(a, &k.id, followed, target, addr, r.id, &runtime, &k.addrs, &k.target)
-                        {
+                        if let Err(e) = coordinator::promoted(
+                            a,
+                            &k.id,
+                            member.clone(),
+                            followed,
+                            target,
+                            addr,
+                            r.id,
+                            &runtime,
+                            &k.addrs,
+                            &k.target,
+                        ) {
                             eprintln!("gluon: promoted: {e}");
                         }
                         seen.remove(&target);
@@ -343,6 +358,7 @@ fn serve(
     orphan_of: Option<PeerId>,
     mut pions: Vec<Pion>,
     id: &Identity,
+    member: Option<&Member>,
     runtime: &Runtime,
     channels: &Channels,
     c: usize,
@@ -353,6 +369,9 @@ fn serve(
     // The photon only says where to knock: the identity comes from the handshake.
     if s.peer() != node {
         return Err("the peer is not the announced node".into());
+    }
+    if let Some(m) = member {
+        s.admit(m, true)?;
     }
     let nb = c as u16;
     s.send(&match orphan_of {
@@ -407,7 +426,14 @@ fn serve(
                 kept.extend(p.into_iter().take(KEPT_MAX.saturating_sub(kept.len())));
             }
         }
-        match s.receive() {
+        let mut reply = s.receive();
+        // Private mode: a revocation list may come before the reply. If it revokes this very
+        // node, it is lost for us.
+        while let (Ok(Msg::Revocations(l)), Some(m)) = (&reply, member) {
+            m.take(l)?;
+            reply = if m.is_revoked(&node) { Err(std::io::ErrorKind::PermissionDenied.into()) } else { s.receive() };
+        }
+        match reply {
             Ok(Msg::Beam(f)) => {
                 if f.nucleons.len() > wants as usize {
                     return Err("beam larger than requested".into());

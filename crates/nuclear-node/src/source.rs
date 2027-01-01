@@ -33,6 +33,7 @@ pub const R_COORD: u32 = 10_000;
 pub fn launch(a: &Args) -> Result<(), Error> {
     let bytes = std::fs::read(a.required("module")?)?;
     let id = Arc::new(a.identity()?);
+    let member = a.member(&id)?;
     let module_id = hash(&bytes);
     let reaction = Reaction {
         source: id.peer_id(),
@@ -69,7 +70,7 @@ pub fn launch(a: &Args) -> Result<(), Error> {
     let lease_ms = a.number("delegation-lease-ms", 10_000)?;
     let cascade = match a.number::<usize>("coordinators", 0)? {
         0 => None,
-        c => Some(Cascade { coordinators: c, threshold: a.number("coord-threshold", R_COORD)? }),
+        c => Some(Cascade { coordinators: c, threshold: a.coord_threshold()? }),
     };
     let runtime = Arc::new(Runtime::new()?);
     let module = runtime.load(&module_id, &bytes)?;
@@ -95,7 +96,9 @@ pub fn launch(a: &Args) -> Result<(), Error> {
         cascade,
         lease_ms,
         None,
+        member,
     ));
+    node::guard(&src);
     println!("SOURCE {}", id.peer_id().hex());
     let target = Arc::new(Mutex::new(Some(src.clone())));
     let mut addrs = Vec::new();

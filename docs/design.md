@@ -1,6 +1,8 @@
-# Nuclear: design doc v0.19
+# Nuclear: design doc v0.20
 
 > Lightweight, massively parallel p2p compute, on native nodes and browsers. Core in Rust. Status: skeleton on a local network in code (`crates/`), one native source, coordinators delegated in a cascade (promoted automatically, audited by their parent), native and browser gluons, on a local network or through a relay.
+>
+> v0.20: **private mode in code** (`nuclear-net/src/member.rs`, `nuclear network`, § 5.5): the network key signs a certificate per machine (name, 90 days by default, Decision), checked by both sides at each connection; a signed revocation list, dropped on the source, goes down the cascade and cuts a machine in the middle of a reaction (Decision). Between admitted machines: no trial period, `p` = 0.5% (Decision), adjustable audits. Certificates instead of the lists of `PeerId`s planned so far. Native nodes only. Touches § 3.5, § 5.5, § 6.3, § 7, § 8, § 10 (Q11).
 >
 > v0.19: **the π demonstrator** (`crates/nuclear-tab`, `demo/`, § 4.8): tabs compute together, connected directly over WebRTC and organized in a cascade, with no source online and no server running. AWS, fully serverless, makes the introductions and keeps the **logbook** of signed receipts for the times when nobody is there (Decision). First tier: position 10¹⁰. Private and by invitation (Q10). Touches § 4.8, § 6.1, § 8, § 9, § 10 (Q6), § 11.
 >
@@ -207,7 +209,7 @@ Photon {
   addrs:    [Addr]         // e.g. ws://192.168.1.12:7340, wss://relay.example/n, Relay(<PeerId of the relay>)
   reactions: [ReactionInfo] // id, module_id, estimated need, load (coordinator); empty for a relay
   seq:      u64            // increasing, rules out stale photons
-  cert:     Option<Cert>   // private mode: the network's key signs emitter
+  cert:     Option<Cert>   // private mode: the network's key admits emitter (§ 5.5)
   sig:      Signature      // by emitter, over everything above
 }
 ```
@@ -376,7 +378,41 @@ With the instrumentation of § 3.1, an honest module gives the same hash everywh
 
 ### 5.5 Private mode
 
-The gluons are admitted, so entanglement serves against hardware failures, not cheaters: `p` low, adjustable, possibly 0. *Verified* (simulation 1): against a machine that is wrong once in 1,000 times, `p` changes almost nothing in the false results accepted (9 per 10⁶ at `p` = 0, 7 to 10 from 2 to 10%); measurement serves to spot the sick machine.
+**Who is in: a certificate per machine (in code since v0.20).** The network is an Ed25519 key. It signs, for each machine, a certificate; each machine keeps its own private key, which never travels.
+
+```text
+Cert        { network: PeerId, node: PeerId, name: String (≤ 64 bytes), until: u64 (Unix time, s), sig }
+Revocations { network: PeerId, seq: u64, revoked: [(PeerId, until)] (≤ 10,000), sig }
+```
+
+Signed like the other objects, domains `nuclear/1 cert` and `nuclear/1 revocations` (§ 3.2). A certificate rather than a list of admitted `PeerId`s: a list would have to be distributed and kept up to date on each coordinator.
+
+- **At the connection**, right after the Noise handshake (which has proven the keys) and before any other message: the node that connects shows its certificate, the other one checks it and answers with its own, or refuses. Checked: the network, the key of the peer, the signature, the date, the revocation list. A stranger learns nothing but the refusal. A gluon ignores the photons whose emitter has no valid certificate. In public mode, nothing changes: no message, no thread.
+- **No fallback.** `--cert` requires a lasting key (`--key`); a missing, expired or foreign certificate, or an unreadable revocation file, stops the node at launch: it never falls back to public mode.
+- **Validity: 90 days by default** (Decision), chosen at each admission. Renewal: admit the same key again, copy the certificate, restart the node. It relies on the clock of the machine that checks.
+- **Revocation** (Decision): the administrator drops the signed list on the source, which reads the file again every 2 s during a reaction (nothing when idle). The list goes down the cascade on the connections already open, and every admission exchanges it; each node keeps the most recent one (`seq`) in a file. The revoked machine is **cut in the middle of the reaction** and treated as banned (§ 5.1): what it returned unverified is computed again; a coordinator loses its open range. An expired certificate only cuts: what the machine returned while it was a member stays.
+- **A revoked key never comes back**: the machine takes a new one. An entry leaves the list once the certificate it cancels has expired.
+- **Management** (`nuclear network create | admit | revoke | list`, `nuclear id`): in a directory of the administrator's machine, which holds the network key (mode 0600) and a register. That key goes on no compute machine: whoever has it admits whoever they want.
+
+**How much is checked.** The certificate says who computes, not that the result is right. Entanglement now serves against hardware failures, not cheaters: no trial period (`R` = 0, and `R_coord` = 0: a new machine coordinates right away) and `p` = **0.5%** by default (Decision), enough to spot a sick machine over time. *Verified* (simulation 1): against a machine that is wrong once in 1,000 times, `p` changes almost nothing in the false results accepted (9 per 10⁶ at `p` = 0, 7 to 10 from 2 to 10%). The audits of the coordinators (§ 5.6) and the ground truth keep their public values and are adjustable, down to 0 (`--audit-ppm`, `--audit-min`, `--truth-ppm`).
+
+**Measured** (`bench/verification/private.py`, ARM64, same reaction of 2,400 nucleons, three new gluons, same result byte for byte):
+
+| | Public | Private |
+|---|---|---|
+| Recomputation, star | +38.8% (903 copies, 29 measurements) | **+0.5%** (12 measurements) |
+| Recomputation, cascade of one coordinator | +40.6% (38 audits) | **+2.1%** (38 audits, 13 measurements); +0.5% with the audits at 0 |
+| Opening a connection (local, one CPU) | 0.35 ms | **0.49 ms**; 3.5 ms with 10,000 revoked |
+| Bytes at the admission, each way | 0 | ~260 (certificate 150, list 108 + 40 per revoked machine) |
+
+The public figure is that of newcomers, the worst case: in steady state it is ~3% (§ 4.7). The audits weigh on small ranges (at least 30 nucleons per delegation) and fade on large ones.
+
+**Limits.**
+- A range already fused and accepted is not redone when its coordinator, or one of its gluons, is revoked afterwards: it was audited, unless the audits are at 0.
+- A revoked and hostile coordinator, cut from its parent, can keep the gluons it already has busy until they leave it: wasted computation, which never enters the result.
+- A network split in two, or a machine that reaches no up-to-date member, does not know of the revocation: the expiry of the certificate is the safety net.
+- Native nodes only: a browser has no certificate and is refused. The demonstrator's invitation link (§ 4.8) can be passed on: it is not a basis for lighter checking.
+- The machine's name is readable in the photons of a source or a coordinator on the local network.
 
 ### 5.6 Checking the coordinators
 
@@ -476,7 +512,7 @@ Why a multicast of our own rather than mDNS: mDNS announces only a peer and its 
 4. **Choose (opt-in).** Its local policy decides which reactions it serves: "this source", "this private network", "any public reaction". By default: nothing, it has to be told. In a browser, consent is the user's click on the link's page.
 5. **Find its coordinator.** For a small reaction, it is the source itself (address in the photon). Otherwise, it takes the photons of the reaction's coordinators (relay, multicast) and chooses the least loaded; it checks the delegation chain up to the source's key.
 5 bis. **Connect.** Directly if an address in the photon answers (local network, public node); otherwise by a circuit on the relay indicated. Noise handshake, then Ed25519 signature of the handshake hash: it proves that the peer holds the announced key; a photon replayed by a third party leads nowhere.
-6. **Hello** on `/nuclear/1`: version, target reaction, `c` channels, CPU cap (the skeleton does not send it yet). The coordinator accepts by sending the module (the gluon checks its hash) or refuses (private mode: the gluon's `PeerId` in the network's list).
+6. **Hello** on `/nuclear/1`: version, target reaction, `c` channels, CPU cap (the skeleton does not send it yet). The coordinator accepts by sending the module (the gluon checks its hash) or refuses (in private mode, the certificates have been exchanged just before, § 5.5).
 7. **Calibration,** then the beam loop (§ 4): the gluon returns its pions and asks for work in the same message; without work, it says so (`wait`) and the coordinator holds its answer until it has some, instead of letting the gluon poll (skeleton, v0.13; same effect as the pushed work of § 6.6).
 
 ### 6.4 Relays and bootstrap (irreducible on the Internet)
@@ -513,15 +549,15 @@ When there is no work, Nuclear must cost almost nothing.
 
 | | Public | Private |
 |---|---|---|
-| Who computes | any volunteer gluon | gluons admitted by the source |
+| Who computes | any volunteer gluon | machines admitted by the network key (§ 5.5) |
 | Who emits | any source | sources certified by the network key |
 | Data | public or worthless, **visible to the gluon** | sensitive data possible |
 | Data protection | none during compute (accepted) | trust in the admitted gluons + end-to-end Noise |
-| Checking | entanglement + reputation + local recomputation; result with a **bounded error** (§ 5.7) | light measurement (failures) |
+| Checking | entanglement + reputation + local recomputation; result with a **bounded error** (§ 5.7) | no trial period, light measurement (failures), adjustable audits |
 
 Why not better in public: homomorphic encryption is 10³ to 10⁶ times slower, multiparty computation takes one network round trip per operation, and there is no enclave in a browser. zk proofs remain a lead for reducing entanglement, later.
 
-Admission in private mode: application-level control (list of `PeerId`s, source certificate), checked at the Hello.
+Admission in private mode: certificate signed by the network key, checked by both sides before the Hello (§ 5.5).
 
 ## 8. Threats
 
@@ -544,6 +580,9 @@ Admission in private mode: application-level control (list of `PeerId`s, source 
 | Script of the same origin that wants the key of a browser gluon | reputation | non-extractable WebCrypto key (Q5): no copy; still possible: signing as long as it runs on the page; in fallback (seed in IndexedDB), the key can be copied |
 | Module that grows its memory beyond `mem_max` in a browser | correctness | the channel does not return a pion (§ 6.1), the lease expires |
 | Data leak | confidentiality | public mode = worthless data; private mode = admitted gluons |
+| Stolen or hacked machine of a private network | correctness, confidentiality | revocation that goes down the cascade in the middle of a reaction, its unverified results redone, expiry as a safety net (§ 5.5); what it has already seen is seen |
+| Theft of the network key | everything in the network | never on a compute machine; if it leaks: new network, every machine admitted again |
+| Old revocation list shown again | identity | increasing `seq`, kept on disk; the file must not be deleted |
 | Cache poisoning | correctness | local cache in v1; shared cache = entangled pions |
 | Pion replay or forgery | correctness | pion signed over `nucleon_id` + `result_hash` |
 | Denial of service on a source or a coordinator | availability | limits per `PeerId` and per IP, short lease |
@@ -582,6 +621,7 @@ One Rust workspace (`crates/`, `spike/` excluded), one core, two targets. **In c
 8. **Energy measurement**: RAPL (Linux) or a wall-plug meter for the criterion of § 4.7? A wall-plug meter is the only one that covers everything (CPU, memory, network). *Verified*: RAPL is readable neither in a container on a Mac nor on a virtualized EC2; it takes bare metal, `powermetrics` on a Mac, or the wall plug.
 9. ~~**Cascade**~~: settled, fanout 100, promotion at 10,000 checked nucleons, audit `max(0.3%, 30)` per delegation with ×10 escalation (§ 4.1, § 5.6, Decision, v0.13). In code and measured since v0.16: false fusions (proven by the committed tree), dynamic promotion, captured branch against the real scheduler. Still not measured: capture of a high-level coordinator with its whole sub-cascade, latency and network cost of a deep cascade at large scale.
 10. **Review of the Noise ↔ identity binding** (§ 6.1): internal review written and test vectors checked by a second implementation (`docs/binding.md`, v0.15). **External review required before any announced public network** (Decision, v0.15): by whom remains open.
+11. **Private mode**: browsers are left out (v0.20): a per-browser certificate would need a key kept by the page and a way to hand it out. The certificate and its checks belong to the external review of Q10.
 
 ## 11. Next step
 

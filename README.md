@@ -134,10 +134,27 @@ To see liars, a dead coordinator and a relay at work, run the tests. They start 
 cargo test --release --locked -p nuclear-node --all-features
 ```
 
+## On your own machines only
+
+In a private network, every machine holds a certificate signed by the network key, and nobody else gets in. Since the machines are trusted, almost nothing is computed twice: no trial period, and 0.5% of the results checked, to spot a failing machine.
+
+```sh
+# On your own computer. admin/ holds the network key: it goes on no compute machine.
+nuclear network create --dir admin
+# On each machine: creates its key, prints its identity.
+nuclear id --key node.key
+# On your own computer, once per machine; then copy office-3.cert to that machine.
+nuclear network admit --dir admin --node <identity> --name office-3 --out office-3.cert
+# Source, coordinators and gluons start as usual, with their key and certificate.
+nuclear gluon --follow <identity> --key node.key --cert office-3.cert
+```
+
+A certificate lasts 90 days (`--days`). To throw a machine out sooner, run `nuclear network revoke --dir admin --node office-3` and copy `admin/revocations` to the source, next to its certificate, as `<certificate>.revocations`. The list travels down to the coordinators, and the machine is cut off even in the middle of a reaction. Browsers can't join a private network yet.
+
 ## What it is not
 
 - **Not a blockchain.** There is no token, no global consensus and no economy. Nuclear is a runtime, and each application built on it brings its own reason to take part.
-- **Not confidential on a public network.** A gluon sees the data it computes on. Use a private network, with gluons you admit yourself, for anything sensitive.
+- **Not confidential on a public network.** A gluon sees the data it computes on. Use a [private network](#on-your-own-machines-only), with machines you admit yourself, for anything sensitive.
 - **Not for arbitrary programs.** If a task needs the network, a file or the time of day, it isn't a nucleon.
 
 ## Inside the repo

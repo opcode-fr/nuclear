@@ -6,9 +6,12 @@
 //!   `/nuclear/1` frames, without I/O; the only part also compiled to wasm32, for
 //!   the browser gluon (`nuclear-web`).
 //! - `Session`: the binding over a native WebSocket (native only).
+//! - `member`: certificates and revocations of a private network (native only).
 //! - `photon`: signed announcements over UDP multicast on the local network (native only).
 
 pub mod binding;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod member;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod photon;
 #[cfg(not(target_arch = "wasm32"))]

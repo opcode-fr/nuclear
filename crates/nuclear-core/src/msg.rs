@@ -7,7 +7,7 @@
 
 use borsh::{BorshDeserialize, BorshSerialize};
 
-use crate::{Beam, Delegation, FusionPion, Hash32, PeerId, Photon, Pion, Proof, Reaction};
+use crate::{Beam, Credentials, Delegation, FusionPion, Hash32, PeerId, Photon, Pion, Proof, Reaction, Revocations};
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Msg {
@@ -107,6 +107,13 @@ pub enum Msg {
     /// Node → candidate gluon, instead of a beam: it is promoted; it comes back to ask for a
     /// delegation with `Mandate`.
     Promotion,
+    // --- Private mode (design § 5.5).
+    /// First message of each side, before any other: the node that connects, then the one
+    /// that listens (or `Refusal`).
+    Credentials(Box<Credentials>),
+    /// Node → child, before a reply or at any time to a coordinator: a newer revocation list
+    /// goes down the cascade this way.
+    Revocations(Box<Revocations>),
 }
 
 /// Messages between a node and a relay (design § 6.4), in the node ↔ relay Noise session.

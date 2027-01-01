@@ -29,19 +29,21 @@ use nuclear_core::msg::{Msg, Relay};
 use nuclear_core::scheduler::{Registry, Scheduler};
 use nuclear_core::{ABI, FusionBody, Hash32, InlineOrRef, PeerId, Photon, Role, hash, hex, verify_chain};
 use nuclear_exec::Runtime;
+use nuclear_net::member::{Member, concerns};
 use nuclear_net::photon::{Filter, PORT, PhotonReceiver};
 use nuclear_net::{Identity, check};
 
 use crate::control::RelayLink;
 use crate::gluon::reach;
 use crate::node::{self, AUDIT_MAX, Archive, Cascade, FANOUT, Node};
-use crate::source::{R_COORD, local_ip};
+use crate::source::local_ip;
 use crate::{Args, Error};
 
 pub fn launch(a: &Args) -> Result<(), Error> {
     let followed = PeerId::from_hex(a.required("follow")?).ok_or("--follow: hexadecimal PeerId expected")?;
     let once = a.flag("once");
     let id = Arc::new(a.identity()?);
+    let member = a.member(&id)?;
     let runtime = Arc::new(Runtime::new()?);
     let listener = TcpListener::bind(a.text("listen").filter(|v| !v.is_empty()).unwrap_or("0.0.0.0:0"))?;
     let photon_port = a.number("photon-port", PORT)?;
@@ -77,12 +79,12 @@ pub fn launch(a: &Args) -> Result<(), Error> {
     let c = target.clone();
     std::thread::spawn(move || node::accept(c, listener));
     println!("COORDINATOR {}", id.peer_id().hex());
-    let d = Delegate::new(a, &id, followed, followed, &runtime, &addrs, photon_port)?;
+    let d = Delegate::new(a, &id, member.clone(), followed, followed, &runtime, &addrs, photon_port)?;
     let mut filter = Filter::default();
     loop {
         let p = photons.recv().map_err(|_| "no more photons")?;
         let Some(p) = (if relay.is_some() { Some(p) } else { filter.filter(p) }) else { continue };
-        if p.body.emitter != followed || p.body.role != Role::Source {
+        if p.body.emitter != followed || p.body.role != Role::Source || !concerns(member.as_deref(), &p) {
             continue;
         }
         let Some(r) = p.body.reactions.iter().find(|r| r.need > 0 && r.room > 0) else { continue };
@@ -118,6 +120,7 @@ pub fn address(a: &Args, listener: &TcpListener, photon_port: u16) -> Result<Str
 pub fn promoted(
     a: &Args,
     id: &Arc<Identity>,
+    member: Option<Arc<Member>>,
     source: PeerId,
     parent: PeerId,
     addr: &str,
@@ -126,7 +129,7 @@ pub fn promoted(
     addrs: &[String],
     target: &Arc<Mutex<Option<Arc<Node>>>>,
 ) -> Result<(), Error> {
-    let d = Delegate::new(a, id, source, parent, runtime, addrs, a.number("photon-port", PORT)?)?;
+    let d = Delegate::new(a, id, member, source, parent, runtime, addrs, a.number("photon-port", PORT)?)?;
     let mut total = 0;
     while let Some(k) = d.serve(addr, reaction_id, target, None)? {
         total += k;
@@ -137,6 +140,7 @@ pub fn promoted(
 
 struct Delegate<'a> {
     id: &'a Arc<Identity>,
+    member: Option<Arc<Member>>,
     /// The source of the reaction (the chain must start from it).
     source: PeerId,
     /// The node asked for the delegation.
@@ -152,9 +156,11 @@ struct Delegate<'a> {
 }
 
 impl<'a> Delegate<'a> {
+    #[allow(clippy::too_many_arguments)]
     fn new(
         a: &'a Args,
         id: &'a Arc<Identity>,
+        member: Option<Arc<Member>>,
         source: PeerId,
         parent: PeerId,
         runtime: &'a Arc<Runtime>,
@@ -163,10 +169,11 @@ impl<'a> Delegate<'a> {
     ) -> Result<Self, Error> {
         let cascade = match a.number::<usize>("coordinators", 0)? {
             0 => None,
-            c => Some((c, a.number("coord-threshold", R_COORD)?)),
+            c => Some((c, a.coord_threshold()?)),
         };
         Ok(Delegate {
             id,
+            member,
             source,
             parent,
             runtime,
@@ -191,6 +198,9 @@ impl<'a> Delegate<'a> {
         let mut s = reach(addr, self.parent, self.id)?;
         if s.peer() != self.parent {
             return Err("the peer is not the expected parent".into());
+        }
+        if let Some(m) = &self.member {
+            s.admit(m, true)?;
         }
         s.send(&Msg::Mandate { abi: ABI, reaction_id })?;
         let (chain, reaction, module) = match s.receive()? {
@@ -235,7 +245,9 @@ impl<'a> Delegate<'a> {
             self.cascade.map(|(coordinators, threshold)| Cascade { coordinators, threshold }),
             delegation.deadline_ms,
             Some(parent.clone()),
+            self.member.clone(),
         ));
+        node::guard(&n);
         *target.lock().unwrap() = Some(n.clone());
         if let Some(r) = relay {
             *r.target.lock().unwrap() = Some(n.clone());
@@ -258,6 +270,13 @@ impl<'a> Delegate<'a> {
                             }
                         }
                         nl.log(&mut e);
+                        nl.cv.notify_all();
+                    }
+                    Ok(Msg::Revocations(l)) => {
+                        // Applied, and sent further down, by this node's guard.
+                        if nl.member.as_ref().is_none_or(|m| m.take(&l).is_err()) {
+                            break;
+                        }
                         nl.cv.notify_all();
                     }
                     Ok(m @ (Msg::End | Msg::Audit { .. } | Msg::Redo { .. })) => {
