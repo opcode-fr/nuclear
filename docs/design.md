@@ -2,7 +2,7 @@
 
 > Lightweight, massively parallel p2p compute, on native nodes and browsers. Core in Rust. Status: skeleton on a local network in code (`crates/`), one native source, coordinators delegated in a cascade (promoted automatically, audited by their parent), native and browser gluons, on a local network or through a relay.
 >
-> v0.20: **private mode in code** (`nuclear-net/src/member.rs`, `nuclear network`, § 5.5): the network key signs a certificate per machine (name, 90 days by default, Decision), checked by both sides at each connection; a signed revocation list, dropped on the source, goes down the cascade and cuts a machine in the middle of a reaction (Decision). Between admitted machines: no trial period, `p` = 0.5% (Decision), adjustable audits. Certificates instead of the lists of `PeerId`s planned so far. Native nodes only. Touches § 3.5, § 5.5, § 6.3, § 7, § 8, § 10 (Q11).
+> v0.20: **private mode in code** (`nuclear-net/src/member.rs`, `nuclear network`, § 5.5): the network key signs a certificate per machine (name, 90 days by default, Decision), checked by both sides at each connection; a signed revocation list, dropped on the source, goes down the cascade and cuts a machine in the middle of a reaction (Decision). Between admitted machines: no trial period, `p` = 0.5% (Decision), adjustable audits. Certificates instead of the lists of `PeerId`s planned so far. Native nodes only. Touches § 1.1, § 3.5, § 5.5, § 6.3, § 7, § 8, § 10 (Q11).
 >
 > v0.19: **the π demonstrator** (`crates/nuclear-tab`, `demo/`, § 4.8): tabs compute together, connected directly over WebRTC and organized in a cascade, with no source online and no server running. AWS, fully serverless, makes the introductions and keeps the **logbook** of signed receipts for the times when nobody is there (Decision). First tier: position 10¹⁰. Private and by invitation (Q10). Touches § 4.8, § 6.1, § 8, § 9, § 10 (Q6), § 11.
 >
@@ -74,7 +74,7 @@ Nuclear is a **runtime**: it executes reactions on the gluons it is given, on a 
 |---|---|---|---|---|
 | Crates of the native gluon (compute + network) | ≤ 130 | `cargo tree -e normal`, native target, (name, version) pairs | 113 (wasmtime 78 + minimal stack) | **118** / 116 since wasmtime 52 (119 / 117 before), in CI |
 | Crates of the browser gluon | ≤ 60 | same, `wasm32-unknown-unknown` | 39 (network) | **47**, in CI (v0.14) |
-| Native gluon binary | ≤ 6 MB | stripped, size profile (`opt-level = "z"`, LTO) | ~4.5 MB (*deduced*) | **5.40 MB (90.0%)** in v0.18 (5.38 MB since wasmtime 52, v0.17; 5.93 MB with the cascade, 5.68 MB at the skeleton) / 4.07 MB, in CI |
+| Native gluon binary | ≤ 6 MB | stripped, size profile (`opt-level = "z"`, LTO) | ~4.5 MB (*deduced*) | **5.45 MB (90.8%)** in v0.20 (5.40 MB in v0.18, 5.38 MB since wasmtime 52, v0.17; 5.93 MB with the cascade, 5.68 MB at the skeleton) / 4.07 MB, in CI |
 | Browser gluon bundle | ≤ 150 KB brotli | `.wasm` after `wasm-opt -Oz` + JS glue | 77 KB (network) | **107.9 KB (72%)**, in CI (v0.14): `.wasm` 99.5 KB, JS and HTML 8.4 KB |
 | Idle RAM, network only | ≤ 4 MB RSS | daemon without work, one peer connected | 2.2 MB | not measured separately |
 | Idle RAM, full gluon | ≤ 16 MB RSS | same, wasmtime loaded, no module | *not measured* | **5.6 MB** / 4.3 MB, with no source followed, in CI |
@@ -405,7 +405,7 @@ Signed like the other objects, domains `nuclear/1 cert` and `nuclear/1 revocatio
 | Opening a connection (local, one CPU) | 0.35 ms | **0.49 ms**; 3.5 ms with 10,000 revoked |
 | Bytes at the admission, each way | 0 | ~260 (certificate 150, list 108 + 40 per revoked machine) |
 
-The public figure is that of newcomers, the worst case: in steady state it is ~3% (§ 4.7). The audits weigh on small ranges (at least 30 nucleons per delegation) and fade on large ones.
+The public figure is that of newcomers, the worst case: in steady state it is ~3% (§ 4.7). Binary: 5,449,928 bytes on x86-64 in CI, no extra crate; idle budgets unchanged (0 wakeups with no source followed). The audits weigh on small ranges (at least 30 nucleons per delegation) and fade on large ones.
 
 **Limits.**
 - A range already fused and accepted is not redone when its coordinator, or one of its gluons, is revoked afterwards: it was audited, unless the audits are at 0.
