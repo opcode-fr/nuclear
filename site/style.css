@@ -154,6 +154,8 @@ footer { padding: 34px 0 44px; color: var(--muted); font-size: 15px; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; }
 
 @media (max-width: 480px) {
+  /* Whole commands, without scrolling sideways. */
+  pre code { white-space: pre-wrap; overflow-wrap: break-word; }
   nav span { white-space: nowrap; }
   nav span a:first-child { display: none; }
 }
