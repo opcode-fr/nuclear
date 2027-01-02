@@ -97,13 +97,13 @@ Nuclear is meant to use machines that are already on, so it should cost almost n
 | | Measured | Limit |
 |---|---|---|
 | Wake-ups when following no source | 0 | 0 |
-| Memory, idle | 5.7 MB | 16 MB |
+| Memory, idle | 5.3 MB | 16 MB |
 | Network, idle but connected | 635 B/min | 1,000 B/min |
-| Native program | 5.45 MB | 6 MB |
+| Native program | 5.50 MB | 6 MB |
 | Browser download, compressed | 114 KB | 150 KB |
 | Third-party crates, native | 118 | 130 |
 
-<sub>x86-64, GitHub Actions, December 23, 2026.</sub>
+<sub>x86-64, GitHub Actions, January 2, 2027.</sub>
 
 ## Try it
 

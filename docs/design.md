@@ -76,7 +76,7 @@ Nuclear is a **runtime**: it executes reactions on the gluons it is given, on a 
 |---|---|---|---|---|
 | Crates of the native gluon (compute + network) | ≤ 130 | `cargo tree -e normal`, native target, (name, version) pairs | 113 (wasmtime 78 + minimal stack) | **118** / 116 since wasmtime 52 (119 / 117 before), in CI |
 | Crates of the browser gluon | ≤ 60 | same, `wasm32-unknown-unknown` | 39 (network) | **47**, in CI (v0.14) |
-| Native gluon binary | ≤ 6 MB | stripped, size profile (`opt-level = "z"`, LTO) | ~4.5 MB (*deduced*) | **5.45 MB (90.8%)** in v0.20 (5.40 MB in v0.18, 5.38 MB since wasmtime 52, v0.17; 5.93 MB with the cascade, 5.68 MB at the skeleton) / 4.07 MB, in CI |
+| Native gluon binary | ≤ 6 MB | stripped, size profile (`opt-level = "z"`, LTO) | ~4.5 MB (*deduced*) | **5.50 MB (91.6%)** in v0.21 (5.45 MB in v0.20, 5.40 MB in v0.18, 5.38 MB since wasmtime 52, v0.17; 5.93 MB with the cascade, 5.68 MB at the skeleton) / 4.07 MB, in CI |
 | Browser gluon bundle | ≤ 150 KB brotli | `.wasm` after `wasm-opt -Oz` + JS glue | 77 KB (network) | **107.9 KB (72%)**, in CI (v0.14): `.wasm` 99.5 KB, JS and HTML 8.4 KB |
 | Idle RAM, network only | ≤ 4 MB RSS | daemon without work, one peer connected | 2.2 MB | not measured separately |
 | Idle RAM, full gluon | ≤ 16 MB RSS | same, wasmtime loaded, no module | *not measured* | **5.6 MB** / 4.3 MB, with no source followed, in CI |
