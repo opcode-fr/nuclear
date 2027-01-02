@@ -28,5 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup show active-toolchain || rustup toolchain install
         shell: bash
-      - run: python3 ci/quickstart.py
+      # macOS asks the user before a program may use the local network. Nobody can answer
+      # here, and root is exempt.
+      - run: ${{ runner.os == 'macOS' && 'cargo build --release --locked -p nuclear-node && sudo env PATH="$PATH" HOME="$HOME"' || '' }} python3 ci/quickstart.py
         shell: bash
