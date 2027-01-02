@@ -47,6 +47,9 @@ def trial(browser, url, width, motion):
     assert page.inner_text("h1 .sr >> nth=1") == "Open computing runs on spare cycles."
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), "wider than the screen"
 
+    page.evaluate("document.fonts.ready")
+    assert page.evaluate("[...document.fonts].every((f) => f.status === 'loaded')"), "the π font did not load"
+
     page.click("[data-set=nuclear]")
     page.wait_for_selector(".git .n b >> text=Pion")
     page.wait_for_selector(".git .g b >> text=Commit", state="hidden")

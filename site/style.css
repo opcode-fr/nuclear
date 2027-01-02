@@ -1,9 +1,11 @@
 /* Colours of docs/images/generate.py: a bubble-chamber plate. */
+/* One letter, drawn by docs/images/pi_font.py: system fonts often make π look like an n. */
+@font-face { font-family: "Nuclear Pi"; src: url(pi.woff) format("woff"); font-weight: 400; unicode-range: U+3C0; }
 :root {
   --bg: #0f1519; --line: #33414a; --ink: #f3ecdc; --muted: #aab5b9;
   --nucleon: #f6a63c; --gluon: #45c4b0; --pion: #f283a5; --photon: #f7e08a; --bad: #ff6257;
   --paper: #f3ecdc; --paper-ink: #0f1519; --paper-muted: #4c585e;
-  --body: "Avenir Next", Avenir, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --body: "Nuclear Pi", "Avenir Next", Avenir, "Segoe UI", Roboto, "Noto Sans", sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   --side: clamp(20px, 5vw, 72px);
 }
