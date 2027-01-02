@@ -46,7 +46,7 @@ use crate::{Args, Error, coordinator};
 
 /// Memory pages at most that a gluon agrees to give to a nucleon (64 MiB).
 const MEM_MAX: u32 = 1024;
-const CHANNELS_MAX: usize = 256;
+pub const CHANNELS_MAX: usize = 256;
 /// Nodes (source and coordinators) whose last photon the gluon keeps.
 const SEEN_MAX: usize = 64;
 /// Reactions of the followed source that the gluon remembers.
@@ -57,7 +57,7 @@ const REACTIONS_MAX: usize = 16;
 const KEPT_MAX: usize = 4096;
 
 /// How the service of a node ended.
-enum Issue {
+pub enum Issue {
     /// `End` received: the number of pions sent, and the orphan's pions that could
     /// not leave (to be returned elsewhere).
     End(u64, Vec<Pion>),
@@ -350,7 +350,7 @@ pub fn reach(addr: &str, followed: PeerId, id: &Identity) -> Result<Session, Err
 /// Serves a reaction at `node` (the source or a coordinator) until `End`; `pions`:
 /// those of an orphan child, returned first.
 #[allow(clippy::too_many_arguments)]
-fn serve(
+pub fn serve(
     addr: &str,
     r: &ReactionInfo,
     followed: PeerId,
@@ -519,13 +519,15 @@ fn pion(id: &Identity, f: Done, cheat: Cheat) -> Option<Pion> {
 /// way, so they confirm each other (accomplices). `--via <PeerId>`: serves only
 /// this coordinator (accomplice branch).
 #[derive(Clone, Copy)]
-struct Cheat {
+pub struct Cheat {
     #[cfg_attr(not(feature = "cheater"), allow(dead_code))]
     s: u32,
     via: Option<PeerId>,
 }
 
 impl Cheat {
+    pub const NONE: Cheat = Cheat { s: 0, via: None };
+
     #[cfg(feature = "cheater")]
     fn read(a: &Args) -> Result<Self, Error> {
         let via = match a.text("via").filter(|v| !v.is_empty()) {
@@ -537,7 +539,7 @@ impl Cheat {
 
     #[cfg(not(feature = "cheater"))]
     fn read(_: &Args) -> Result<Self, Error> {
-        Ok(Cheat { s: 0, via: None })
+        Ok(Cheat::NONE)
     }
 
     #[cfg(feature = "cheater")]

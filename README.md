@@ -85,7 +85,7 @@ Measure two entangled particles and each outcome is random; only the link betwee
 A gluon has to catch a photon first. There are three ways:
 
 - **Local network.** The source announces itself by UDP multicast, and native gluons hear it.
-- **Link.** The same photon written as text, `nuclear:…`. A browser tab opens it.
+- **Link.** The same photon written as text, `nuclear:…`. A browser tab or `nuclear join` opens it.
 - **Relay.** When the two sides can't reach each other directly, both connect out to a relay, which passes the traffic along. It can delay or cut it, but it can't read or forge it.
 
 A photon only says where to knock. The gluon then checks that the machine on the other side holds the right key (Noise XX for encryption, Ed25519 for identity). By default a gluon works for nobody: its owner chooses which source to serve.
@@ -105,28 +105,30 @@ Nuclear is meant to use machines that are already on, so it should cost almost n
 
 <sub>x86-64, GitHub Actions, December 23, 2026.</sub>
 
-## Try it on one machine
+## Try it
 
-You need [Rust](https://rustup.rs). Build, then start a source that wants the first 2,000 hexadecimal digits of π:
+You need [Rust](https://rustup.rs). Build, then ask for the first 2,000 hexadecimal digits of π:
 
 ```sh
 cargo build --release --locked -p nuclear-node
-target/release/nuclear source --module fixtures/pi-spike1.wasm --a 0 --b 2000 --slice 100
+target/release/nuclear run fixtures/pi-spike1.wasm 0..2000
 ```
 
-It prints `SOURCE` followed by its identity, then waits. In two other terminals, start a gluon with that identity:
-
-```sh
-target/release/nuclear gluon --follow <identity> --once
-```
-
-The gluons find the source by multicast. About a second later the source prints an `END` line that ends with the digits:
+It uses every core of your machine and prints the digits, followed by a 16-byte checksum. π is 3.243f6a88… in base 16:
 
 ```text
-END nucleons=20 … decoherences=0 banned=0 … result=243f6a8885a308d313198a2e03707344…
+243f6a8885a308d313198a2e03707344…
 ```
 
-π is 3.243f6a88… in base 16. Both gluons are new here, so the source recomputed every result they sent (`source=` counts those).
+To add a machine of the same network, ask for more digits, so that there is time to join. `run` prints the command to copy there, with its link:
+
+```sh
+target/release/nuclear run fixtures/pi-spike1.wasm 0..20000 --out pi.bin
+# on the other machine
+target/release/nuclear join nuclear:0100…
+```
+
+Give the link only to machines you trust: whoever holds it can take part, and only 0.5% of the results are checked. `nuclear help` lists the options. To choose who does what, and for the checking described above, use `nuclear source` and `nuclear gluon`: their options are at the top of [`main.rs`](crates/nuclear-node/src/main.rs).
 
 To see liars, a dead coordinator and a relay at work, run the tests. They start real processes, some of them built to cheat, and take under a minute once compiled:
 

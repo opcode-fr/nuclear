@@ -1,5 +1,14 @@
 //! `nuclear`: the native daemon, gluon, source, coordinator or relay.
 //!
+//! For a person, two commands (`cli.rs`, `nuclear help`):
+//!
+//! ```text
+//! nuclear run <module.wasm> <from>..<to> [--out <file>]
+//! nuclear join <link>
+//! ```
+//!
+//! For scripts and fine control, one command per role:
+//!
 //! ```text
 //! nuclear gluon  --follow <PeerId> [--channels N] [--once] [internet] [common]
 //! nuclear source --module <f.wasm> --a A --b B --slice T [--slice-max T] [--fuel F] [--mem PAGES]
@@ -43,6 +52,7 @@
 //! With `--relay`, the gluon follows its source's photons on the relay instead of
 //! multicast, and the source becomes reachable there by circuit (§ 6.4).
 
+mod cli;
 mod control;
 mod coordinator;
 mod gluon;
@@ -64,7 +74,7 @@ use nuclear_net::relay::Ping;
 type Error = Box<dyn std::error::Error>;
 
 /// `p` between admitted machines, in millionths (Decision): enough to spot a failing one.
-const PRIVATE_P_PPM: u32 = 5_000;
+pub const PRIVATE_P_PPM: u32 = 5_000;
 
 /// Options `--key value`; `--flag` without a value is "".
 struct Args(BTreeMap<String, String>);
@@ -174,7 +184,13 @@ impl Args {
 
 fn main() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().is_some_and(|c| c == "help") || raw.iter().any(|a| a == "--help" || a == "-h") {
+        print!("{}", cli::HELP);
+        return ExitCode::SUCCESS;
+    }
     let r = match raw.first().map(String::as_str) {
+        Some("run") => cli::run(&raw[1..]),
+        Some("join") => cli::join(&raw[1..]),
         Some("gluon") => Args::read(&raw[1..]).and_then(|a| gluon::launch(&a)),
         Some("source") => Args::read(&raw[1..]).and_then(|a| source::launch(&a)),
         Some("coordinator") => Args::read(&raw[1..]).and_then(|a| coordinator::launch(&a)),
@@ -182,8 +198,10 @@ fn main() -> ExitCode {
         Some("network") => network::launch(&raw[1..]),
         #[cfg(feature = "relay")]
         Some("relay") => Args::read(&raw[1..]).and_then(|a| relay::launch(&a)),
-        _ => {
-            Err("usage: nuclear gluon|source|coordinator|relay|id|network [options] (see the header of main.rs)".into())
+        Some(c) => Err(format!("unknown command \"{c}\" (see: nuclear help)").into()),
+        None => {
+            eprint!("{}", cli::HELP);
+            return ExitCode::FAILURE;
         }
     };
     match r {

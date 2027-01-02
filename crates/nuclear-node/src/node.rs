@@ -38,6 +38,7 @@ use nuclear_net::{Identity, Session, Writer, check};
 use wasmtime::Module;
 
 use crate::Error;
+use crate::cli;
 use crate::control::RelayLink;
 
 /// Connections served at most (denial of service, design § 8); the fanout
@@ -126,6 +127,14 @@ impl State {
     }
 }
 
+/// `nuclear run`: the node talks to a person on stderr instead of printing lines for scripts.
+pub struct Human {
+    /// The gluon of this very machine.
+    pub local: PeerId,
+    /// Why the computation stopped before its end.
+    pub failure: Mutex<Option<String>>,
+}
+
 pub struct Node {
     pub id: Arc<Identity>,
     pub role: Role,
@@ -148,6 +157,7 @@ pub struct Node {
     pub cv: Condvar,
     pub begin: Instant,
     pub connections: AtomicUsize,
+    pub human: Option<Human>,
 }
 
 impl Node {
@@ -199,7 +209,17 @@ impl Node {
             cv: Condvar::new(),
             begin: Instant::now(),
             connections: AtomicUsize::new(0),
+            human: None,
         }
+    }
+
+    /// Stops a `nuclear run`: the first reason is kept.
+    pub fn fail(&self, why: String) {
+        if let Some(h) = &self.human {
+            h.failure.lock().unwrap().get_or_insert(why);
+        }
+        self.state.lock().unwrap().abort = true;
+        self.cv.notify_all();
     }
 
     pub fn now(&self) -> u64 {
@@ -209,6 +229,15 @@ impl Node {
     /// Log of the decoherences, bans and audits.
     pub fn log(&self, e: &mut State) {
         for ev in e.scheduler.events() {
+            if let Some(h) = &self.human {
+                match ev {
+                    Event::Banned { gluon, .. } if gluon != h.local => {
+                        cli::say("A machine returned a wrong result: it is excluded and its work is done again.")
+                    }
+                    _ => {}
+                }
+                continue;
+            }
             match ev {
                 Event::Decoherence { nucleon } => println!("DECOHERENCE nucleon={nucleon}"),
                 Event::Banned { gluon, returned } => println!("BANNED {} returned={returned}", gluon.hex()),
@@ -355,7 +384,10 @@ pub fn serve(n: &Arc<Node>, open: impl FnOnce(&Node) -> io::Result<Session> + Se
     let n = n.clone();
     std::thread::spawn(move || {
         if let Err(e) = open(&n).map_err(Error::from).and_then(|s| connection(&n, s)) {
-            eprintln!("{}: {e}", name(&n));
+            // A machine that leaves is no error for a person: the progress line counts them.
+            if n.human.is_none() {
+                eprintln!("{}: {e}", name(&n));
+            }
         }
         n.connections.fetch_sub(1, Ordering::SeqCst);
     });
@@ -576,7 +608,11 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool, mut link: Option
         s.send(&Msg::Refusal { reason: "full".into() })?;
         return Ok(());
     };
-    println!("GLUON {} channels={channels}", gluon.hex());
+    match &n.human {
+        None => println!("GLUON {} channels={channels}", gluon.hex()),
+        Some(h) if h.local != gluon => cli::say(&format!("A machine joined, {channels} core(s).")),
+        Some(_) => {}
+    }
     let module = n.bytes.clone();
     s.send(&if n.chain.is_empty() {
         Msg::Welcome { module }
@@ -596,7 +632,7 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool, mut link: Option
     // has work in progress (`ready` not empty).
     let mut rate = Rate::default();
     let mut max_returned = 0u64;
-    let mut ready: HashMap<Hash32, u64> = HashMap::new();
+    let mut ready: HashMap<Hash32, (u64, u64)> = HashMap::new();
     let mut since = Instant::now();
     loop {
         let (pions, wants, wait) = match s.receive()? {
@@ -608,7 +644,18 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool, mut link: Option
             _ => return Err("unexpected message".into()),
         };
         let mut out_of_range = Vec::new();
-        let units: Vec<u64> = pions.iter().filter_map(|p| ready.remove(&p.body.nucleon_id)).collect();
+        // Our own gluon says the module fails: no need to wait for the rest.
+        if n.human.as_ref().is_some_and(|h| h.local == gluon)
+            && let Some(p) = pions.iter().find(|p| p.body.outcome != Outcome::Ok)
+        {
+            let (a, b) = ready.get(&p.body.nucleon_id).copied().unwrap_or((n.reaction.a, n.reaction.b));
+            n.fail(cli::failed(a, b, p.body.outcome));
+            s.send(&Msg::End)?;
+            s.close();
+            return Ok(());
+        }
+        let units: Vec<u64> =
+            pions.iter().filter_map(|p| ready.remove(&p.body.nucleon_id)).map(|(a, b)| b - a).collect();
         max_returned = units.iter().copied().fold(max_returned, u64::max);
         let returned: u64 = units.iter().sum();
         if returned > 0 {
@@ -692,7 +739,7 @@ fn child(n: &Node, mut s: Session, channels: u16, orphan: bool, mut link: Option
                 since = Instant::now();
             }
             // The votes (copies, measurements) count too: they are returned computation.
-            ready.extend(f.nucleons.iter().map(|x| (x.id(), x.b - x.a)));
+            ready.extend(f.nucleons.iter().map(|x| (x.id(), (x.a, x.b))));
             // Expired leases, never returned: the table stays bounded (the measurement
             // restarts from zero, nothing more).
             if ready.len() > 4 * usize::from(CHANNELS_MAX) {
@@ -1064,9 +1111,15 @@ pub fn announce(n: &Node, addrs: &[String], port: u16, relay: Option<&RelayLink>
         });
         if seq == 1 && n.role == Role::Source {
             // Entry point of a browser gluon, which does not pick up multicast (§ 6.2).
-            println!("LINK {}", nuclear_core::link(&photon));
+            match n.human {
+                None => println!("LINK {}", nuclear_core::link(&photon)),
+                Some(_) => cli::invite(&photon),
+            }
         }
-        emitter.emit(&photon)?;
+        // `nuclear run` is joined by its link only, never announced to the network.
+        if n.human.is_none() {
+            emitter.emit(&photon)?;
+        }
         if let Some(r) = relay {
             r.publish(photon);
         }

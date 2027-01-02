@@ -1,6 +1,8 @@
-# Nuclear: design doc v0.20
+# Nuclear: design doc v0.21
 
 > Lightweight, massively parallel p2p compute, on native nodes and browsers. Core in Rust. Status: skeleton on a local network in code (`crates/`), one native source, coordinators delegated in a cascade (promoted automatically, audited by their parent), native and browser gluons, on a local network or through a relay.
+>
+> v0.21: **two commands for a person** (`crates/nuclear-node/src/cli.rs`): `nuclear run` is a source and a gluon in one process, `nuclear join` serves the source of a link. The link is the key of the reaction: never announced by multicast, random nonce in the reaction id; its holders are checked like the members of a private network (no trial period, `p` = 0.5%; Decision), otherwise the source recomputes everything a newcomer returns and a second machine brings nothing (*verified*: 51 copies for 70 nucleons, against 0). Protocol unchanged. Touches § 5.5, § 6.2.
 >
 > v0.20: **private mode in code** (`nuclear-net/src/member.rs`, `nuclear network`, § 5.5): the network key signs a certificate per machine (name, 90 days by default, Decision), checked by both sides at each connection; a signed revocation list, dropped on the source, goes down the cascade and cuts a machine in the middle of a reaction (Decision). Between admitted machines: no trial period, `p` = 0.5% (Decision), adjustable audits. Certificates instead of the lists of `PeerId`s planned so far. Native nodes only. Touches § 1.1, § 3.5, § 5.5, § 6.3, § 7, § 8, § 10 (Q11).
 >
@@ -388,6 +390,7 @@ Revocations { network: PeerId, seq: u64, revoked: [(PeerId, until)] (≤ 10,000)
 Signed like the other objects, domains `nuclear/1 cert` and `nuclear/1 revocations` (§ 3.2). A certificate rather than a list of admitted `PeerId`s: a list would have to be distributed and kept up to date on each coordinator.
 
 - **At the connection**, right after the Noise handshake (which has proven the keys) and before any other message: the node that connects shows its certificate, the other one checks it and answers with its own, or refuses. Checked: the network, the key of the peer, the signature, the date, the revocation list. A stranger learns nothing but the refusal. A gluon ignores the photons whose emitter has no valid certificate. In public mode, nothing changes: no message, no thread.
+- **Invited by link (v0.21, Decision).** The holders of the link of a `nuclear run` get the same checking settings, without a certificate. Accepted risk: a leaked link lets a stranger return wrong results that will most often go unnoticed. `nuclear source` keeps the public settings.
 - **No fallback.** `--cert` requires a lasting key (`--key`); a missing, expired or foreign certificate, or an unreadable revocation file, stops the node at launch: it never falls back to public mode.
 - **Validity: 90 days by default** (Decision), chosen at each admission. Renewal: admit the same key again, copy the certificate, restart the node. It relies on the clock of the machine that checks.
 - **Revocation** (Decision): the administrator drops the signed list on the source, which reads the file again every 2 s during a reaction (nothing when idle). The list goes down the cascade on the connections already open, and every admission exchanges it; each node keeps the most recent one (`seq`) in a file. The revoked machine is **cut in the middle of the reaction** and treated as banned (§ 5.1): what it returned unverified is computed again; a coordinator loses its open range. An expired certificate only cuts: what the machine returned while it was a member stays.
@@ -497,7 +500,7 @@ A single format (§ 3.5). The gluon trusts the photon only to know **where to kn
 | Channel | Reach | Who picks it up |
 |---|---|---|
 | **UDP multicast**: the source emits a photon every few seconds on an IPv4 and IPv6 multicast group | local network only (routers do not relay it) | native gluons; **not browsers**, which have no access to UDP |
-| **Link** `nuclear:<encoded photon>`, as text or QR code | everywhere | all; the normal way in for a browser (the source's page contains the link); format (v0.14): `nuclear:` then the signed photon, borsh in hexadecimal; the native source prints it at launch (`LINK …`), the gluon's page reads it in the fragment of its URL (`#nuclear:…`, never sent to the server) |
+| **Link** `nuclear:<encoded photon>`, as text or QR code | everywhere | all; the normal way in for a browser (the source's page contains the link); format (v0.14): `nuclear:` then the signed photon, borsh in hexadecimal; the native source prints it at launch (`LINK …`), the gluon's page reads it in the fragment of its URL (`#nuclear:…`, never sent to the server); `nuclear join` reads it too (v0.21), and it is the only way into a `nuclear run` |
 | **Relay**: public native node that keeps the last photon of each emitter (bounded table) and answers the questions "which reactions?", "who coordinates reaction X?"; it pushes new photons to the gluons that follow a reaction, on the already open connection | Internet | all |
 
 Why a multicast of our own rather than mDNS: mDNS announces only a peer and its addresses; the photon also carries the reactions, the mode, the certificate and a signature. Multicast rather than broadcast: broadcast does not exist in IPv6.

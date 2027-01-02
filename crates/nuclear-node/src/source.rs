@@ -16,6 +16,7 @@
 use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use nuclear_core::scheduler::{Registry, Scheduler, Voter};
@@ -131,11 +132,23 @@ pub fn launch(a: &Args) -> Result<(), Error> {
         })
         .collect();
     node::announce(&src, &addrs, photon_port, relay.as_deref())?;
+    close(&src, calculations)?;
+    conclude(&src)?;
+    if let Some(f) = reputation_file {
+        // Atomic write: a half-written file would make everything forgotten.
+        let tmp = format!("{f}.tmp");
+        std::fs::write(&tmp, nuclear_core::encode(src.state.lock().unwrap().scheduler.registry()))?;
+        std::fs::rename(&tmp, &f)?;
+    }
+    Ok(())
+}
+
+/// Reaction finished: the children receive End, the branches fold back (no more audits);
+/// leaves them time to send it.
+pub fn close(src: &Node, calculations: Vec<JoinHandle<Result<(), String>>>) -> Result<(), Error> {
     for c in calculations {
         c.join().map_err(|_| "source computation: panic")??;
     }
-    // Reaction finished: the children receive End, the branches fold back (no more
-    // audits); leave them time to send it.
     {
         let mut e = src.state.lock().unwrap();
         e.clos = true;
@@ -145,13 +158,6 @@ pub fn launch(a: &Args) -> Result<(), Error> {
     let limit = Instant::now() + Duration::from_secs(2);
     while src.connections.load(Ordering::SeqCst) > 0 && Instant::now() < limit {
         std::thread::sleep(Duration::from_millis(20));
-    }
-    conclude(&src)?;
-    if let Some(f) = reputation_file {
-        // Atomic write: a half-written file would make everything forgotten.
-        let tmp = format!("{f}.tmp");
-        std::fs::write(&tmp, nuclear_core::encode(src.state.lock().unwrap().scheduler.registry()))?;
-        std::fs::rename(&tmp, &f)?;
     }
     Ok(())
 }
