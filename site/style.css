@@ -153,6 +153,10 @@ dd { max-width: 50ch; }
 footer { padding: 34px 0 44px; color: var(--muted); font-size: 15px; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 40px; }
 
+@media (max-width: 480px) {
+  nav span { white-space: nowrap; }
+  nav span a:first-child { display: none; }
+}
 @media (min-width: 720px) {
   .git ol { grid-template-columns: repeat(4, 1fr); }
   dl { grid-template-columns: 1fr 1fr; }
